@@ -19,6 +19,31 @@ The [unit and command-line tests](../test) cover date windows, UTC midnight, DST
 
 The [browser test](../scripts/browser.mjs) uses installed Chrome, or the executable at `CHROME_PATH`, through Playwright Core. It opens a subpath on a temporary loopback server and a local HTML file with networking disabled. It checks two languages, desktop and mobile widths, file selection and swapping, strict ID behavior, filtering, downloadable sample files, JSON equality, redaction, malformed data and external requests. To reproduce the images in the project overview run `npm run test:browser -- --screenshots` and look in `artifacts/`.
 
+## An exception with no room
+
+The synthetic [before](../examples/location-before.ics) and [after](../examples/location-after.ics) files contain two weekly workshops in UTC. Both move the second session from 13:00 to 14:00. The only difference is the absence of `LOCATION:Room 2` on the second VEVENT in the after file.
+
+```sh
+node build/ical-drift.mjs examples/location-before.ics examples/location-after.ics --from 2026-03-17 --to 2026-03-17 --zone UTC --check
+```
+
+Expect exit 1, one edit to `location` and no time shift. The exception states no room. Some clients may still display the series location. Reversing the files reverses the location change. When both exceptions omit the room, changing the master's room only affects the first session. [Automated controls](../test/compare.test.ts) cover this case and an explicit empty location. [Field semantics](report.md#fields-on-a-recurrence-exception) explain the distinct defaults for title and duration.
+
+Python [icalendar](https://github.com/PyCalendar/icalendar) 7.3.3 serialized the two files. An independent expansion with [recurring-ical-events](https://github.com/PyCalendar/recurring-ical-events) 3.10.3 and a separate call to [ical.js](https://github.com/kewisch/ical.js) 2.2.1 `Event.getOccurrenceDetails` each returned Room 2 before and no room after. To replay the Python check, save this snippet as `check_room.py` and run `uv run --with icalendar==7.3.3 --with recurring-ical-events==3.10.3 python check_room.py` from the repository root.
+
+```python
+from datetime import datetime, timezone
+from pathlib import Path
+from icalendar import Calendar
+from recurring_ical_events import of
+
+for side in ("before", "after"):
+    raw = Path(f"examples/location-{side}.ics").read_bytes()
+    start = datetime(2026, 3, 17, tzinfo=timezone.utc)
+    [meeting] = of(Calendar.from_ical(raw)).between(start, start.replace(day=18))
+    print(side, meeting.start, repr(str(meeting.get("location", ""))))
+```
+
 ## When the first meeting falls in a clock gap
 
 The synthetic [before](../examples/gap-before.ics) and [after](../examples/gap-after.ics) files differ by one digit. Select both in the app, use `America/New_York` and compare March 8–15, 2026. From a checkout you can also run this after building.

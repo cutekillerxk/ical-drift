@@ -2,7 +2,7 @@ import type { Instance, Kind, Report, Row, Side } from "../model.ts";
 import { KINDS } from "../model.ts";
 import { delta, noticeLabel, when } from "../format.ts";
 import type { Lang } from "../words.ts";
-import { fieldText, kindText, pairText, sideText, word } from "../words.ts";
+import { exceptionLocation, fieldText, kindText, pairText, sideText, word } from "../words.ts";
 import { icon } from "./icons.ts";
 import { escape as esc } from "./markup.ts";
 
@@ -32,7 +32,8 @@ function evidence(item: Instance | null, side: Side, lang: Lang) {
   const zh = lang === "zh";
   const name = esc(item.title || (zh ? "无标题" : "Untitled"));
   const zone = item.zone === "floating" ? (zh ? "浮动时间" : "Floating") : item.zone;
-  const location = item.location ? `<span>${icon("pin", 14)} <bdi>${esc(item.location)}</bdi></span>` : "";
+  const room = item.locationUnspecified ? word(lang, exceptionLocation) : item.location;
+  const location = room ? `<span>${icon("pin", 14)} <bdi>${esc(room)}</bdi></span>` : "";
   return `<div class="evidence">
     <strong>${word(lang, sideText[side])} · VEVENT #${item.event}</strong>
     <bdi>${name}</bdi> ${location}
@@ -55,7 +56,8 @@ function rowView(row: Row, report: Report, lang: Lang) {
   let subtitle = item.original ? `${icon("repeat", 13)} ${zh ? "重复日程" : "Recurring"}` : "";
   if (a && b && a.title !== b.title) subtitle = `→ <bdi>${esc(b.title || (zh ? "无标题" : "Untitled"))}</bdi>`;
   else if (a && b && a.location !== b.location) {
-    subtitle = `<bdi>${esc(a.location || "—")}</bdi> → <bdi>${esc(b.location || "—")}</bdi>`;
+    const label = (i: Instance) => esc(i.location || (zh ? "未注明" : "Unspecified"));
+    subtitle = `<bdi>${label(a)}</bdi> → <bdi>${label(b)}</bdi>`;
   } else if (kind === "edited" && !subtitle) subtitle = desc;
   const duplicate = row.duplicate && (row.duplicate === "both"
     ? (zh ? "两边均有相同记录" : "Similar copies on both sides")

@@ -56,6 +56,8 @@ Exit code **0** means comparison completed. **1** means `--check` found differen
 
 The comparison covers start, duration, all-day setting, title and location. A changed reminder, attendee, invitation status, description or attachment does not appear. Cancellations remove occurrences from the visible set. Timed shifts use elapsed time. All-day shifts use calendar days, with an exclusive end date in exports.
 
+**One meeting changes rooms.** A rescheduled occurrence can carry its own location. If its exception record omits the room, the report shows “Unspecified” even if the series has a room. Your calendar app may still display the series location. A missing title or duration continues to use the series value. [Try the two-date example](docs/verification.md#an-exception-with-no-room)
+
 See [report fields and pairing rules](docs/report.md) for exact behavior.
 
 ## What can go wrong

@@ -91,6 +91,28 @@ async function selectFiles(page, a, b) {
   assert.ok(await page.locator("#compare").isEnabled());
 }
 
+async function checkLocation(page, zh) {
+  await selectFiles(page, "examples/location-before.ics", "examples/location-after.ics");
+  for (const field of ["#from", "#to"]) await page.locator(field).fill("2026-03-17");
+  await page.locator("#zone").fill("UTC");
+  await page.locator("#compare").click();
+  await page.locator("#report-heading").waitFor();
+  const row = page.locator(".meeting.edited");
+  assert.match(await row.innerText(), zh ? /Room 2 → 未注明/ : /Room 2 → Unspecified/);
+  await row.locator("summary").click();
+  const after = await row.locator(".evidence").last().innerText();
+  assert.match(after, zh ? /该次例外未注明地点.*可能沿用/ : /lists no location.*may use the series location/);
+  assert.doesNotMatch(after, /Room 2/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0);
+  await page.locator('[data-action="export"]').click();
+  await page.locator("#redact").check();
+  const output = await download(page, zh ? '[data-action="csv"]' : '[data-action="json"]');
+  assert.doesNotMatch(output, /Workshop|Room 2/);
+  if (zh) assert.match(output, /"edited","slot","location"/);
+  else assert.equal(JSON.parse(output).rows[0].after.locationUnspecified, true);
+  await page.locator(".report-nav button").first().click();
+}
+
 try {
   if (save) await mkdir("artifacts", { recursive: true });
   const page = await newPage("en-US", desk, url);
@@ -135,6 +157,8 @@ try {
   await page.locator("#compare").click();
   await page.locator(".partial").waitFor();
   assert.match(await page.locator(".partial").innerText(), /Partial comparison/);
+  await page.locator(".report-nav button").first().click();
+  await checkLocation(page, false);
   await page.close();
 
   const mobile = await newPage("zh-CN", phone, offline);
@@ -152,6 +176,7 @@ try {
   await mobile.locator("#report-heading").waitFor();
   assert.match(await mobile.locator(".meeting").innerText(), /02:30[\s\S]*03:30[\s\S]*\+60 分钟/);
   await mobile.locator(".report-nav button").first().click();
+  await checkLocation(mobile, true);
   await mobile.locator('[data-action="language"]').click();
   assert.equal(await mobile.locator("html").getAttribute("lang"), "en");
   await mobile.locator('[data-action="demo"]').click();

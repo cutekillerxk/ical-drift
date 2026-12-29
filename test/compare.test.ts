@@ -25,6 +25,50 @@ test("an identical calendar, including moved exceptions, has no differences", ()
   assert.equal(r.totals.same, 8);
 });
 
+const roomBefore = readFileSync("examples/location-before.ics", "utf8");
+const roomAfter = readFileSync("examples/location-after.ics", "utf8");
+
+test("a moved exception compares its own room in either direction", () => {
+  for (const reverse of [false, true]) {
+    const r = reverse ? compareFiles(roomAfter, roomBefore) : compareFiles(roomBefore, roomAfter);
+    assert.equal(r.totals.same, 1);
+    assert.equal(r.totals.edited, 1);
+    assert.equal(r.rows[0].before?.location, "Room 2");
+    const change = r.rows[1];
+    assert.equal(change.pairing, "slot");
+    assert.deepEqual(change.fields, ["location"]);
+    const [specified, omitted] = reverse ? [change.after, change.before] : [change.before, change.after];
+    assert.equal(specified?.location, "Room 2");
+    assert.equal(specified?.locationUnspecified, undefined);
+    assert.equal(omitted?.location, "");
+    assert.equal(omitted?.locationUnspecified, true);
+    assert.equal(omitted?.start, "2026-03-17T14:00:00Z");
+  }
+});
+
+test("empty and absent exception locations agree, even when only the master changes rooms", () => {
+  const empty = roomBefore.replace(/LOCATION:Room 2(?=\r?\nEND:VEVENT\r?\nEND:VCALENDAR)/, "LOCATION:");
+  assert.equal(compareFiles(empty, roomAfter).totals.same, 2);
+  const movedMaster = roomAfter.replace("Room 2", "Room 8");
+  const r = compareFiles(roomAfter, movedMaster);
+  assert.equal(r.totals.edited, 1);
+  assert.equal(r.rows[0].after?.location, "Room 8");
+  assert.equal(r.rows[1].kind, "same");
+  assert.equal(r.rows[1].after?.location, "");
+});
+
+test("an exception can inherit its title and duration without borrowing the series location", () => {
+  const master = one("DTSTART:20260310T130000Z", "1", "DURATION:PT1H", "LOCATION:Room 2", "RRULE:FREQ=WEEKLY;COUNT=2");
+  const move = ev("UID:1", "RECURRENCE-ID:20260317T130000Z", "DTSTART:20260317T140000Z");
+  const item = compareFiles(cal(master, move)).rows[1].before;
+  assert.equal(item?.title, "Example");
+  assert.equal(item?.end, "2026-03-17T15:00:00Z");
+  assert.equal(item?.location, "");
+  assert.equal(item?.locationUnspecified, true);
+  const noRoom = compareFiles(cal(master.replace("LOCATION:Room 2", "LOCATION:"), move));
+  assert.equal(noRoom.rows[1].before?.locationUnspecified, undefined);
+});
+
 test("time-zone spelling and bookkeeping timestamps are ignored, with no description or email in report", () => {
   const a = one("DTSTART:20260315T130000Z", "test@example.org", "DTSTAMP:20260301T100000Z", "DESCRIPTION:secret");
   const b = one("DTSTART;TZID=America/New_York:20260315T090000", "test@example.org", "ATTENDEE:mailto:test@example.org");

@@ -1,5 +1,5 @@
 import type { Instance, Notice, Report, Row } from "./model.ts";
-import { kindText, noticeText, sideText, word } from "./words.ts";
+import { exceptionLocation, kindText, noticeText, sideText, word } from "./words.ts";
 import type { Lang } from "./words.ts";
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -121,7 +121,8 @@ export function textReport(r: Report, lang: Lang, showSame = false) {
       const item = row[side];
       if (!item) continue;
       const { date, time } = when(item, zone, lang);
-      const detail = [item.title, item.location].filter(Boolean).map(safe).join(" · ");
+      const room = item.locationUnspecified ? word(lang, exceptionLocation) : item.location;
+      const detail = [item.title, room].filter(Boolean).map(safe).join(" · ");
       lines.push(`  ${word(lang, sideText[side])} #${item.event}  ${date} ${time}  ${detail}`.trimEnd());
     }
   }

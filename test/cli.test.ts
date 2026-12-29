@@ -47,6 +47,29 @@ test("check detects a later shift even when two starts resolve to the same sprin
   assert.equal(report.rows[0].after.start, "2026-03-15T07:30:00Z");
 });
 
+test("a location missing from an exception is visible in text and both exports, including redacted reports", () => {
+  const args = ["examples/location-before.ics", "examples/location-after.ics", "--from", "2026-03-17",
+    "--to", "2026-03-17", "--zone", "UTC", "--check"];
+  const output = cli(...args, "--format", "json");
+  assert.equal(output.status, 1, output.stderr);
+  const report = JSON.parse(output.stdout);
+  const [row] = report.rows;
+  assert.equal(row.before.location, "Room 2");
+  assert.equal(row.after.location, "");
+  assert.equal(row.after.locationUnspecified, true);
+  assert.deepEqual(row.fields, ["location"]);
+  const [columns, data] = csv(report).trimEnd().split("\r\n").map(line => line.split(","));
+  assert.equal(data[columns.indexOf("before_location")], '"Room 2"');
+  assert.equal(data[columns.indexOf("after_location")], '""');
+  const redacted = withoutText(report);
+  for (const content of [JSON.stringify(redacted), csv(redacted), textReport(redacted, "en")]) {
+    assert.doesNotMatch(content, /Workshop|Room 2/);
+    assert.match(content, /location/);
+  }
+  assert.match(textReport(redacted, "en"), /This exception lists no location.*series location/);
+  assert.match(textReport(redacted, "zh"), /该次例外未注明地点.*可能沿用/);
+});
+
 test("incomplete data exits 3 even in check mode", () => {
   const r = cli("examples/custom-zone.ics", "examples/after.ics", "--from", "2027-03-01", "--check", "--format", "json");
   assert.equal(r.status, 3);

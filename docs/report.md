@@ -58,6 +58,18 @@ A row with `kind: "missing"` has `after: null`. A row with `kind: "added"` has `
 
 `fields` lists any changes to `start`, `duration`, `title`, `location` and `allDay`. A move accompanied by a title change is counted once, as `shifted`. Suggested pairings across UIDs always get `review` even when the visible fields agree. An optional `duplicate` value of `before`, `after` or `both` flags repeated visible content in a file. Identical-looking meetings can be intentional.
 
+## Fields on a recurrence exception
+
+Each ordinary occurrence gets its location from the master VEVENT. A separate VEVENT with `RECURRENCE-ID` supplies its own `LOCATION`. An absent or empty value means the exception specifies no location. Some calendar clients may display the series room anyway. Check with the organizer before assuming a booking changed.
+
+This comparison uses the component's own venue as described in [RFC 5545 §3.8.1.7](https://datatracker.ietf.org/doc/html/rfc5545#section-3.8.1.7) and the original slot from [§3.8.4.4](https://datatracker.ietf.org/doc/html/rfc5545#section-3.8.4.4). The choice to compare the stated room is a reporting convention. Calendar apps may handle sparse exceptions differently.
+
+- If the master has a location and the exception has none, its JSON instance carries `location: ""` and the optional flag `locationUnspecified: true`. CSV leaves the corresponding `before_location` or `after_location` cell empty. The CSV columns are unchanged.
+- When the stated room changes, `fields` includes `location`. Redaction clears both titles and both locations. The field names and the JSON flag remain available without revealing the room.
+- For compatibility with sparse exports, an omitted `SUMMARY` still uses the master title. A present but empty title stays empty. An exception with neither `DTEND` nor `DURATION` still uses the master's duration. These assumptions can mask changes to a title or duration that a client treats as cleared.
+
+[Reproduce the location comparison](verification.md#an-exception-with-no-room)
+
 ## Pairing in order
 
 1. Collect VEVENTs by UID. Exclude unsupported groups and any matching UID in the other file. If the UID itself is missing, only that record can be excluded.

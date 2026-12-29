@@ -1,4 +1,4 @@
-export const VERSION = "0.2.1";
+export const VERSION = "0.2.2";
 
 export const LIMITS = {
   bytes: 10 * 1024 * 1024,
@@ -57,6 +57,8 @@ export interface Instance {
   series: number;
   title: string;
   location: string;
+  /** The series has a location but this exception states none. */
+  locationUnspecified?: true;
   /** Dates (all-day) or UTC instants. All-day end dates are exclusive. */
   start: string;
   end: string;

@@ -198,10 +198,14 @@ export function expand(group: Event[], calendar: Calendar, window: Window): Inst
   const add = (slot: Stamp, anchor: string, length: Duration, event: Event) => {
     if (!within(slot, window)) return;
     if (result.length >= LIMITS.occurrences) throw new Problem("occurrences", calendar.side);
+    // Compare the exception's own venue. Falling back to the master here
+    // hides a room that disappeared from just one exported occurrence.
+    const venue = event === master ? location : value(event, "location") ?? "";
     result.push({
       event: event.index, series: master.index,
       title: event === master ? title : value(event, "summary") ?? title,
-      location: event === master ? location : value(event, "location") ?? location,
+      location: venue,
+      ...(location && !venue && { locationUnspecified: true as const }),
       start: toISO(slot), end: endOf(slot, length), allDay, zone: slot.zone,
       ...(recurring && { original: anchor }),
     });

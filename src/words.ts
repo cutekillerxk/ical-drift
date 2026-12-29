@@ -9,6 +9,11 @@ export const sideText: Record<Side, Words> = {
   after: ["After", "迁移后"],
 };
 
+export const exceptionLocation: Words = [
+  "This exception lists no location. Some calendar apps may use the series location.",
+  "该次例外未注明地点。部分日历应用可能沿用系列地点。",
+];
+
 export const kindText: Record<Kind, Words> = {
   shifted: ["Moved", "时间变化"],
   edited: ["Edited", "内容变化"],
