@@ -1,0 +1,76 @@
+# Reading and automating a comparison
+
+The [TypeScript interfaces](../src/model.ts) define schema version 1. JSON is the authoritative format for diagnostics. CSV contains one line per comparison row plus the two counts of excluded VEVENT records. The CLI writes data to stdout and execution errors to stderr.
+
+## A report
+
+| JSON field | Meaning |
+| --- | --- |
+| `schema` | Currently `1`. |
+| `window` | The inclusive `from` and `to` start dates, IANA `zone` and boolean `suggest`. |
+| `before`, `after` | `events` counts VEVENT records, `skipped` counts excluded records, `occurrences` counts eligible starts after expansion. A recurring event can yield many starts. |
+| `totals` | Row counts for `same`, `shifted`, `edited`, `missing`, `added` and `review`. |
+| `rows` | Every matched or unmatched occurrence. Rows are sorted by the before start when present, otherwise by the after start. |
+| `notices` | Affected `side`, machine-readable `code`, excluded VEVENT count `skipped`, and optionally the event index, title and a diagnostic detail. |
+
+Adding up the counts in `totals` gives the number of rows. The number of rows with a populated `before` equals `before.occurrences`, and likewise for `after`. One review suggestion accounts for one start on each side.
+
+## A row
+
+```json
+{
+  "kind": "shifted",
+  "pairing": "nearby",
+  "fields": ["start"],
+  "deltaSeconds": 3600,
+  "before": {
+    "event": 1,
+    "series": 1,
+    "title": "Design review",
+    "location": "",
+    "start": "2027-03-15T13:00:00Z",
+    "end": "2027-03-15T14:30:00Z",
+    "zone": "America/New_York",
+    "allDay": false,
+    "original": "2027-03-15T13:00:00Z"
+  },
+  "after": {
+    "event": 1,
+    "series": 1,
+    "title": "Design review",
+    "location": "",
+    "start": "2027-03-15T14:00:00Z",
+    "end": "2027-03-15T15:30:00Z",
+    "zone": "UTC",
+    "allDay": false,
+    "original": "2027-03-15T14:00:00Z"
+  }
+}
+```
+
+The `event` and `series` numbers count VEVENTs from 1 in each original file. For moved instances `event` points to the override and `series` points to the master. `original` holds the slot before the override. UIDs, descriptions and attendees never appear in the report.
+
+Timed starts and ends use UTC. The `zone` gives the original IANA zone or `floating` when the display zone supplied the missing context. Windows names use the CLDR global mapping. All-day records have `zone: null` and plain dates with exclusive ends. Shifts are signed differences of after minus before. A timed move uses `deltaSeconds`, an all-day move uses `deltaDays`. Changing between the two types does not produce a numeric delta.
+
+A row with `kind: "missing"` has `after: null`. A row with `kind: "added"` has `before: null`. These labels are scoped to the selected start dates. If a meeting crossed the boundary, try a wider window.
+
+`fields` lists any changes to `start`, `duration`, `title`, `location` and `allDay`. A move accompanied by a title change is counted once, as `shifted`. Suggested pairings across UIDs always get `review` even when the visible fields agree. An optional `duplicate` value of `before`, `after` or `both` flags repeated visible content in a file. Identical-looking meetings can be intentional.
+
+## Pairing in order
+
+1. Collect VEVENTs by UID. Exclude unsupported groups and any matching UID in the other file. If the UID itself is missing, only that record can be excluded.
+2. Expand each recurrence in the relevant zone. Point RDATEs add slots. EXDATEs remove slots. Cancelled exceptions suppress slots. A moved override retains its original slot and can enter or leave the window.
+3. Pair individual events by `uid`. Within a recurring UID, pair exact original slots (`slot`), then unambiguous actual starts (`start`).
+4. For unpaired timed occurrences in the same UID, match two starts within 12 hours only if both are each other's sole remaining candidate (`nearby`). These are heuristic matches. Verify them, especially after rescheduling a dense series.
+5. If suggestions are enabled, consider nonempty titles only for UIDs absent from the other file. Match unique normalized titles, places and exact times (`content`), then mutually unique starts within 12 hours with the same title, place and duration (`similar`). Normalization uses Unicode NFC and collapses whitespace. It preserves letter case. All such pairs require manual review.
+6. Emit unmatched records (`none`). There is no writeback or automatic deduplication.
+
+The elapsed duration from `DTEND` is fixed across a recurring series. A nominal `DURATION:P1D` instead follows a local calendar day and can be shorter or longer than 24 hours. A timed appointment with no explicit end has zero duration. An all-day appointment without an end covers one date.
+
+## Partial reports
+
+An excluded UID can represent hundreds of dates. Read `notices` before drawing conclusions from a low difference count. Exit 3 marks a partial report. Informational notes with `skipped: 0` disclose assumptions such as floating timestamps or ignored VTIMEZONE declarations. Only the first 30 notices appear in the browser list. JSON includes the rest.
+
+Inputs are limited to 10 MiB and 12,000 VEVENTs per file. Selected fields are capped at 128 KiB of UTF-16 code units per unfolded line and scalar text at 2,048 code units. Expanded output is capped at 25,000 starts and 4,000,000 combined title and location code units per side. The rules engine limits candidate and period work. A worker exceeding 20 seconds is stopped.
+
+CSV cells are quoted. Text beginning with a spreadsheet formula prefix is escaped with a leading apostrophe. Exported titles and locations can still be sensitive. Redaction is optional and leaves times and zones visible.
