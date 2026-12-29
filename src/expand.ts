@@ -1,0 +1,138 @@
+import { RRuleTemporal } from "rrule-temporal";
+import { Temporal } from "temporal-polyfill";
+import { properties, single, Unsupported, value } from "./calendar.ts";
+import type { Calendar, Event } from "./calendar.ts";
+import { LIMITS, Problem } from "./model.ts";
+import type { Instance } from "./model.ts";
+import { checkKind, durationOf, endOf, oneStamp, stamps, toISO, within } from "./time.ts";
+import type { Duration, Stamp, Window } from "./time.ts";
+
+const ruleKeys = new Set([
+  "FREQ", "UNTIL", "COUNT", "INTERVAL", "BYSECOND", "BYMINUTE", "BYHOUR", "BYDAY",
+  "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYMONTH", "BYSETPOS", "WKST",
+]);
+
+function ruleFor(line: string, start: Stamp) {
+  const raw = line.toUpperCase();
+  if (raw.length > 2048 || !/^RRULE:[0-9A-Z,;=+-]+$/.test(raw)) throw new Unsupported("rule");
+  const seen = new Set<string>();
+  for (const chunk of raw.slice(6).split(";")) {
+    const [key, token, extra] = chunk.split("=");
+    if (extra !== undefined || !token || !ruleKeys.has(key) || seen.has(key)) {
+      throw new Unsupported("rule");
+    }
+    if ((key === "INTERVAL" || key === "COUNT") && (!/^\d+$/.test(token) || +token < 1 || +token > 2_147_483_647)) {
+      throw new Unsupported("rule");
+    }
+    if (key === "FREQ" && ["MINUTELY", "SECONDLY"].includes(token)) {
+      throw new Unsupported("frequency");
+    }
+    seen.add(key);
+  }
+  if (!seen.has("FREQ") || (seen.has("COUNT") && seen.has("UNTIL"))) throw new Unsupported("rule");
+
+  const day = start.time.toPlainDate().toString().replaceAll("-", "");
+  const clock = start.time.toPlainTime().toString({ smallestUnit: "second" }).replaceAll(":", "");
+  let first = `DTSTART;VALUE=DATE:${day}`;
+  if (start.zone === "UTC") first = `DTSTART:${day}T${clock}Z`;
+  else if (start.zone === "floating") first = `DTSTART:${day}T${clock}`;
+  else if (start.zone !== null) first = `DTSTART;TZID=${start.zone}:${day}T${clock}`;
+  return new RRuleTemporal({
+    rruleString: `${first}\n${raw}`,
+    tzid: start.time.timeZoneId,
+    temporal: Temporal,
+    strict: true,
+    maxIterations: 50_000,
+    maxCandidateEvaluations: 50_000,
+  });
+}
+
+function slotsFor(master: Event, start: Stamp, calendar: Calendar, window: Window) {
+  const ruleLine = single(master, "rrule");
+  const extras = properties(master, "rdate");
+  const recurring = !!ruleLine || extras.length > 0;
+  const slots = new Map<string, Stamp>();
+  const excluded = new Set<string>();
+  const add = (slot: Stamp) => {
+    checkKind(start, slot);
+    if (within(slot, window)) slots.set(toISO(slot), slot);
+    if (slots.size > LIMITS.occurrences) throw new Problem("occurrences", calendar.side);
+  };
+  add(start);
+  if (properties(master, "exrule").length) throw new Unsupported("rule", "EXRULE");
+  if (ruleLine) {
+    const [from, end] = start.zone === null ? window.days : window.timed;
+    try {
+      const rule = ruleFor(ruleLine, start);
+      const generated = rule.between(new Date(from), new Date(end - 1), true);
+      for (const time of generated) add({ time, zone: start.zone });
+    } catch (error) {
+      if (error instanceof Unsupported || error instanceof Problem) throw error;
+      throw new Unsupported("rule");
+    }
+  }
+  for (const line of extras) {
+    for (const stamp of stamps(line, calendar, window)) add(stamp);
+  }
+  for (const line of properties(master, "exdate")) {
+    for (const stamp of stamps(line, calendar, window)) {
+      checkKind(start, stamp);
+      excluded.add(toISO(stamp));
+    }
+  }
+  for (const key of excluded) slots.delete(key);
+  return { recurring, slots, excluded };
+}
+
+function cancelled(event: Event): boolean {
+  return value(event, "status")?.toUpperCase() === "CANCELLED";
+}
+
+/** Expand a UID group atomically. A bad override excludes its entire group from both sides. */
+export function expand(group: Event[], calendar: Calendar, window: Window): Instance[] {
+  if (group[0].properties.has("non-gregorian")) throw new Unsupported("calendar-scale");
+  const masters = group.filter(e => !e.properties.has("recurrence-id"));
+  if (!masters.length) throw new Unsupported("detached");
+  if (masters.length > 1) throw new Unsupported("duplicate");
+  const master = masters[0];
+  if (cancelled(master)) return [];
+  const start = oneStamp(single(master, "dtstart"), calendar, window);
+  const duration = durationOf(master, start, calendar, window);
+  const title = value(master, "summary") ?? "";
+  const location = value(master, "location") ?? "";
+  const { recurring, slots, excluded } = slotsFor(master, start, calendar, window);
+  const allDay = start.zone === null;
+  const result: Instance[] = [];
+  const add = (slot: Stamp, anchor: string, length: Duration, event: Event) => {
+    if (!within(slot, window)) return;
+    if (result.length >= LIMITS.occurrences) throw new Problem("occurrences", calendar.side);
+    result.push({
+      event: event.index, series: master.index,
+      title: event === master ? title : value(event, "summary") ?? title,
+      location: event === master ? location : value(event, "location") ?? location,
+      start: toISO(slot), end: endOf(slot, length), allDay, zone: slot.zone,
+      ...(recurring && { original: anchor }),
+    });
+  };
+
+  // A moved instance can enter the window even if its original date is outside.
+  const overridden = new Set<string>();
+  for (const event of group) {
+    if (event === master) continue;
+    if (!recurring || event.properties.has("rrule") || event.properties.has("rdate")
+      || event.properties.has("exdate")) throw new Unsupported("exception");
+    const original = oneStamp(single(event, "recurrence-id"), calendar, window);
+    checkKind(start, original);
+    const anchor = toISO(original);
+    if (overridden.has(anchor)) throw new Unsupported("duplicate");
+    overridden.add(anchor);
+    const inSeries = slots.delete(anchor);
+    if (cancelled(event)) continue;
+    if (excluded.has(anchor) || (within(original, window) && !inSeries)) throw new Unsupported("exception");
+    const moved = oneStamp(single(event, "dtstart"), calendar, window);
+    checkKind(start, moved);
+    add(moved, anchor, durationOf(event, moved, calendar, window, duration), event);
+  }
+  for (const [key, slot] of slots) add(slot, key, duration, master);
+  return result;
+}

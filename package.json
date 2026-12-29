@@ -1,0 +1,34 @@
+{
+  "name": "ical-drift",
+  "version": "0.1.0",
+  "description": "Compare the actual meetings in two .ics calendar exports, including recurring exceptions and daylight saving shifts.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "author": "cutekillerxk",
+  "repository": "github:cutekillerxk/ical-drift",
+  "homepage": "https://cutekillerxk.github.io/ical-drift/",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "build": "npm run check && node scripts/build.mjs",
+    "compare": "node src/cli.ts",
+    "preview": "node scripts/preview.mjs",
+    "test:browser": "node scripts/browser.mjs"
+  },
+  "dependencies": {
+    "ical.js": "2.2.1",
+    "rrule-temporal": "2.3.2",
+    "temporal-polyfill": "1.0.9"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "cldr-core": "49.1.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
+    "typescript": "5.9.3"
+  }
+}
