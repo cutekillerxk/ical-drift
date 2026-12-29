@@ -4,7 +4,7 @@
 
 [打开网页版](https://cutekillerxk.github.io/ical-drift/?lang=zh) · [查看示例报告](https://cutekillerxk.github.io/ical-drift/?lang=zh#demo) · [English](README.md) · [下载版本](https://github.com/cutekillerxk/ical-drift/releases) · [命令行](#命令行)
 
-示例中，[迁移前](examples/before.ics)和[迁移后](examples/after.ics)在 2027 年 3 月都安排了 **8 次日程**。逐次对照会发现，纽约进入夏令时后，原本早上 9 点的周会变成了 10 点。原计划停开的一次周会又出现了，另一次调研会议却没了。
+示例中，[迁移前](examples/before.ics)和[迁移后](examples/after.ics)在 2027 年 3 月都安排了 **8 次日程**。[逐个对照纽约的三个周一](https://cutekillerxk.github.io/replay-notes/?lang=zh#calendar/8)，会发现进入夏令时后，原本早上 9 点的周会变成了 10 点。原计划停开的一次周会又出现了，另一次调研会议却没了。
 
 ![示例报告展示两次时间变化、一次地点变化、两个单侧日程和一组疑似标识重写](docs/report-zh.png)
 

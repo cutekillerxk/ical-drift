@@ -4,7 +4,7 @@
 
 [Open iCal Drift](https://cutekillerxk.github.io/ical-drift/) · [Explore the example](https://cutekillerxk.github.io/ical-drift/#demo) · [中文说明](README.zh-CN.md) · [Releases](https://github.com/cutekillerxk/ical-drift/releases) · [Command line](#command-line)
 
-The [before](examples/before.ics) and [after](examples/after.ics) exports each contain **eight meetings in March 2027**. The totals look right. One weekly review moved from 09:00 to 10:00 after New York entered daylight saving time. A skipped week also came back, and a research meeting disappeared.
+The [before](examples/before.ics) and [after](examples/after.ics) exports each contain **eight meetings in March 2027**. [Compare three Mondays in New York](https://cutekillerxk.github.io/replay-notes/?lang=en#calendar/8). One weekly review moved from 09:00 to 10:00 after the daylight saving change. A skipped week came back, and a research meeting disappeared.
 
 ![The example report shows two moved meetings, a room change, two one-sided dates and a possible ID change](docs/report.png)
 
