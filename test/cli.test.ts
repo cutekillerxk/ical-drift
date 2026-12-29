@@ -52,6 +52,19 @@ test("text redaction hides titles and locations without erasing time shifts", ()
   assert.equal(cli("--demo", "--redact", "--lang", "zh").stdout.includes("+60 分钟"), true);
 });
 
+test("a CSV with no comparable events still carries the skipped counts", () => {
+  const bad = cal(ev("UID:1", "DTSTART;TZID=Unmapped/Office:20260301T130000"));
+  const good = cal(ev("UID:1", "DTSTART:20260301T130000Z"));
+  const lines = csv(compareFiles(bad, good)).trimEnd().split("\r\n");
+  const header = lines[0].split(",");
+  assert.equal(lines.length, 2);
+  const summary = lines[1].split(",");
+  assert.equal(summary.length, header.length);
+  assert.equal(summary[0], '"summary"');
+  assert.deepEqual(summary.slice(-2), ['"1"', '"1"']);
+  assert.equal(csv(compareFiles(cal(), cal())).trimEnd().split("\r\n").length, 1);
+});
+
 test("CSV quotes cells and neutralizes formulas, text output strips terminal controls", () => {
   const e = ev("UID:1", "DTSTART:20260301T130000Z", 'SUMMARY:=SUM(1\\,2)"', "LOCATION:  @x\u001b[0m");
   const report = compareFiles(cal(e), cal());

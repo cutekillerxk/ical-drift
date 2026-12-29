@@ -66,6 +66,37 @@ test("a moved instance can enter or exit a window and inherits its original dura
   assert.equal(exit.rows.length, 0);
 });
 
+test("a bogus recurrence ID moved into a one-day window still excludes its UID on both sides", () => {
+  const master = one("DTSTART:20260302T140000Z", "1", "RRULE:FREQ=WEEKLY;COUNT=2");
+  const invalid = ev("UID:1", "RECURRENCE-ID:20260316T140000Z", "DTSTART:20260319T140000Z");
+  for (const dates of [{}, { from: "2026-03-19", to: "2026-03-19" }]) {
+    const report = compareFiles(cal(master, invalid), cal(master), dates);
+    assert.deepEqual(report.notices.map(x => x.code), ["exception", "counterpart"]);
+    assert.equal(report.rows.length, 0);
+    assert.equal(report.before.skipped, 2);
+    assert.equal(report.after.skipped, 1);
+  }
+});
+
+test("a valid out-of-window RDATE or original start can move into view", () => {
+  const master = one("DTSTART;VALUE=DATE:20260201", "1", "RDATE;VALUE=DATE:20260215");
+  for (const date of ["20260201", "20260215"]) {
+    const moved = ev("UID:1", "RECURRENCE-ID;VALUE=DATE:" + date, "DTSTART;VALUE=DATE:20260312");
+    const report = compareFiles(cal(master, moved), cal());
+    assert.equal(report.before.skipped, 0);
+    assert.equal(report.rows[0].before?.start, "2026-03-12");
+  }
+});
+
+test("duplicate UTC RDATE preserves the rule's wall-clock duration across DST", () => {
+  const series = (...extras: string[]) => cal(one("DTSTART;TZID=America/New_York:20260306T090000",
+    "1", "RRULE:FREQ=DAILY;COUNT=3", "DURATION:P1D", ...extras));
+  const report = compareFiles(series(), series("RDATE:20260307T140000Z"));
+  assert.equal(report.rows.length, 3);
+  assert.equal(report.rows[1].after?.end, "2026-03-08T13:00:00Z");
+  assert.equal(report.totals.edited, 0);
+});
+
 test("cancellation overrides do not require DTSTART", () => {
   const cancelled = ev("UID:1", "RECURRENCE-ID:20260302T140000Z", "STATUS:CANCELLED");
   const r = compareFiles(cal(cancelled, weekly), cal());

@@ -45,6 +45,8 @@ If you downloaded the standalone file, replace `build/ical-drift.mjs` with its l
 
 Exit code **0** means comparison completed. **1** means `--check` found differences. **2** means bad input, a resource limit or a process failure. **3** means records were excluded and the report is incomplete. Code 3 takes precedence over code 1.
 
+**Reading an empty CSV** · If exclusions leave no comparable occurrences, the CSV contains one `kind=summary` row with both skipped counts. A complete comparison with zero occurrences produces only the header. Use JSON for the reasons behind each exclusion.
+
 ## How to read a match
 
 - **Same UID** · A single event is paired by UID. Recurring occurrences are paired by their original slot, including a moved `RECURRENCE-ID`, then by actual start. If a rule shifted, two timed starts may also pair when each is the other's only remaining candidate within 12 hours. These rows say `nearby` in the report.

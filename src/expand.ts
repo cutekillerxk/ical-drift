@@ -92,9 +92,16 @@ function slotsFor(master: Event, start: Stamp, calendar: Calendar, window: Windo
   const recurring = !!ruleLine || extras.length > 0;
   const slots = new Map<string, Stamp>();
   const excluded = new Set<string>();
+  const explicit = new Set([toISO(start)]);
+  let rule: RRuleTemporal | undefined;
   const add = (slot: Stamp) => {
     checkKind(start, slot);
-    if (within(slot, window)) slots.set(toISO(slot), slot);
+    if (within(slot, window)) {
+      // A UTC RDATE can repeat a wall-clock slot. Keep the series zone for
+      // nominal durations such as P1D, which can span 23 or 25 hours.
+      const key = toISO(slot);
+      if (!slots.has(key)) slots.set(key, slot);
+    }
     if (slots.size > LIMITS.occurrences) throw new Problem("occurrences", calendar.side);
   };
   add(start);
@@ -102,7 +109,7 @@ function slotsFor(master: Event, start: Stamp, calendar: Calendar, window: Windo
   if (ruleLine) {
     const [from, end] = start.zone === null ? window.days : window.timed;
     try {
-      const rule = ruleFor(ruleLine, start);
+      rule = ruleFor(ruleLine, start);
       // RFC 5545 §3.8.5.3 leaves a series undefined if its first date falls
       // outside the recurrence pattern. Avoid inserting an extra start.
       const first = new Date(start.time.epochMilliseconds);
@@ -115,7 +122,10 @@ function slotsFor(master: Event, start: Stamp, calendar: Calendar, window: Windo
     }
   }
   for (const line of extras) {
-    for (const stamp of stamps(line, calendar, window)) add(stamp);
+    for (const stamp of stamps(line, calendar, window)) {
+      add(stamp);
+      if (!within(stamp, window)) explicit.add(toISO(stamp));
+    }
   }
   for (const line of properties(master, "exdate")) {
     for (const stamp of stamps(line, calendar, window)) {
@@ -124,7 +134,16 @@ function slotsFor(master: Event, start: Stamp, calendar: Calendar, window: Windo
     }
   }
   for (const key of excluded) slots.delete(key);
-  return { recurring, slots, excluded };
+  // An override may enter a narrow window from an earlier or later slot.
+  // Check that single original instant without widening the expansion range.
+  const includesOutside = (original: Stamp, key: string) => {
+    if (explicit.has(key)) return true;
+    if (!rule) return false;
+    const date = new Date(original.time.epochMilliseconds);
+    try { return rule.between(date, date, true).length > 0; }
+    catch { throw new Unsupported("rule"); }
+  };
+  return { recurring, slots, excluded, includesOutside };
 }
 
 function cancelled(event: Event): boolean {
@@ -143,7 +162,7 @@ export function expand(group: Event[], calendar: Calendar, window: Window): Inst
   const duration = durationOf(master, start, calendar, window);
   const title = value(master, "summary") ?? "";
   const location = value(master, "location") ?? "";
-  const { recurring, slots, excluded } = slotsFor(master, start, calendar, window);
+  const { recurring, slots, excluded, includesOutside } = slotsFor(master, start, calendar, window);
   const allDay = start.zone === null;
   const result: Instance[] = [];
   const add = (slot: Stamp, anchor: string, length: Duration, event: Event) => {
@@ -174,6 +193,9 @@ export function expand(group: Event[], calendar: Calendar, window: Window): Inst
     if (excluded.has(anchor) || (within(original, window) && !inSeries)) throw new Unsupported("exception");
     const moved = oneStamp(single(event, "dtstart"), calendar, window);
     checkKind(start, moved);
+    if (!inSeries && within(moved, window) && !includesOutside(original, anchor)) {
+      throw new Unsupported("exception");
+    }
     add(moved, anchor, durationOf(event, moved, calendar, window, duration), event);
   }
   for (const [key, slot] of slots) add(slot, key, duration, master);

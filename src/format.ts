@@ -89,6 +89,10 @@ export function csv(report: Report) {
     row.kind, row.pairing, row.fields.join("|"), row.deltaSeconds, row.deltaDays, row.duplicate,
     ...values(row.before), ...values(row.after), report.before.skipped, report.after.skipped,
   ].map(csvValue).join(","));
+  if (!lines.length && (report.before.skipped || report.after.skipped)) {
+    lines.push(["summary", ...Array(header.length - 3).fill(""),
+      report.before.skipped, report.after.skipped].map(csvValue).join(","));
+  }
   return [header.join(","), ...lines, ""].join("\r\n");
 }
 

@@ -2,6 +2,8 @@
 
 The [TypeScript interfaces](../src/model.ts) define schema version 1. JSON is the authoritative format for diagnostics. CSV contains one line per comparison row plus the two counts of excluded VEVENT records. The CLI writes data to stdout and execution errors to stderr.
 
+Since 0.2.0, a CSV with exclusions and zero comparable occurrences contains one sentinel row. Its `kind` is `summary`, its two `skipped_events_*` columns carry the counts and all other cells are empty. Exclude this row from meeting counts. A complete empty comparison still contains just the header. The JSON report has no sentinel rows.
+
 ## A report
 
 | JSON field | Meaning |
@@ -59,7 +61,7 @@ A row with `kind: "missing"` has `after: null`. A row with `kind: "added"` has `
 ## Pairing in order
 
 1. Collect VEVENTs by UID. Exclude unsupported groups and any matching UID in the other file. If the UID itself is missing, only that record can be excluded.
-2. Expand each recurrence in the relevant zone. Point RDATEs add slots. EXDATEs remove slots. Cancelled exceptions suppress slots. A moved override retains its original slot and can enter or leave the window.
+2. Expand each recurrence in the relevant zone. Point RDATEs add slots. An RDATE repeating a generated instant keeps the original zone so that a nominal one-day duration follows that zone through clock changes. EXDATEs remove slots. Cancelled exceptions suppress slots. A moved override retains its original slot and can enter or leave the window. If an override enters the window, its original time must belong to the series even when outside the window.
 3. Pair individual events by `uid`. Within a recurring UID, pair exact original slots (`slot`), then unambiguous actual starts (`start`).
 4. For unpaired timed occurrences in the same UID, match two starts within 12 hours only if both are each other's sole remaining candidate (`nearby`). These are heuristic matches. Verify them, especially after rescheduling a dense series.
 5. If suggestions are enabled, consider nonempty titles only for UIDs absent from the other file. Match unique normalized titles, places and exact times (`content`), then mutually unique starts within 12 hours with the same title, place and duration (`similar`). Normalization uses Unicode NFC and collapses whitespace. It preserves letter case. All such pairs require manual review.
