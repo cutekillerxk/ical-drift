@@ -2,7 +2,7 @@
 
 **逐次比对两份 .ics 日历，核对迁移、恢复备份或课程表更新后，哪些日程改了时间、消失或多了出来。**
 
-[打开网页版](https://cutekillerxk.github.io/ical-drift/) · [English](README.md) · [下载版本](https://github.com/cutekillerxk/ical-drift/releases) · [命令行](#命令行)
+[打开网页版](https://cutekillerxk.github.io/ical-drift/?lang=zh) · [查看示例报告](https://cutekillerxk.github.io/ical-drift/?lang=zh#demo) · [English](README.md) · [下载版本](https://github.com/cutekillerxk/ical-drift/releases) · [命令行](#命令行)
 
 [两份示例文件](examples)在 2027 年 3 月都安排了 **8 次日程**。逐次对照会发现，纽约进入夏令时后，原本早上 9 点的周会变成了 10 点。原计划停开的一次周会又出现了，另一次调研会议却没了。
 

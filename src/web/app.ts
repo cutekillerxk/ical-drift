@@ -18,7 +18,9 @@ const github = "https://github.com/cutekillerxk/ical-drift";
 const sides: Side[] = ["before", "after"];
 const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const zones = [...new Set(["UTC", localZone, ...(Intl.supportedValuesOf?.("timeZone") ?? [])])];
-let lang: Lang = navigator.language.startsWith("zh") ? "zh" : "en";
+const language = new URLSearchParams(location.search).get("lang");
+let lang: Lang = language === "zh" || language === "en" ? language
+  : navigator.language.startsWith("zh") ? "zh" : "en";
 let files: Partial<Record<Side, File>> = {};
 let options: Options = currentWindow(localZone);
 let report: Report | null = null;
@@ -260,3 +262,4 @@ document.addEventListener("click", event => {
   }
 });
 draw();
+if (location.hash === "#demo") void compare(true);

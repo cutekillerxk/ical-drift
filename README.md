@@ -2,7 +2,7 @@
 
 **Compare the meetings that actually occur in two .ics calendars.** Check a migration, a restored backup or an updated timetable without connecting either account.
 
-[Open iCal Drift](https://cutekillerxk.github.io/ical-drift/) · [中文说明](README.zh-CN.md) · [Releases](https://github.com/cutekillerxk/ical-drift/releases) · [Command line](#command-line)
+[Open iCal Drift](https://cutekillerxk.github.io/ical-drift/) · [Explore the example](https://cutekillerxk.github.io/ical-drift/#demo) · [中文说明](README.zh-CN.md) · [Releases](https://github.com/cutekillerxk/ical-drift/releases) · [Command line](#command-line)
 
 The [example exports](examples) each contain **eight meetings in March 2027**. The totals look right. One weekly review moved from 09:00 to 10:00 after New York entered daylight saving time. A skipped week also came back, and a research meeting disappeared.
 
