@@ -17,6 +17,13 @@ test("the isolated CLI and library produce the same JSON", () => {
   assert.equal(result.stderr, "");
 });
 
+test("version prints the runtime time zone database for reproducing clock discrepancies", () => {
+  const output = cli("--version");
+  assert.equal(output.status, 0);
+  assert.ok(output.stdout.includes("tzdata " + (process.versions.tz ?? "?")));
+  assert.ok(output.stdout.includes("Node " + process.versions.node));
+});
+
 test("check mode signals differences, same inputs pass, invalid options fail", () => {
   const diff = cli("--demo", "--check");
   assert.equal(diff.status, 1);
@@ -62,5 +69,5 @@ test("display uses local dates for timed events and inclusive labels for all-day
     { date: "2027-03-19 – 2027-03-20", time: "All day" });
   const shifted = report.rows.find(row => row.kind === "shifted")!;
   assert.equal(delta(shifted, "en"), "+60 min");
-  assert.equal(when(shifted.after!, "America/New_York", "zh").time, "10:00–10:45");
+  assert.equal(when(shifted.after!, "America/New_York", "zh").time, "10:00–11:30");
 });

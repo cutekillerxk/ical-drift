@@ -1,3 +1,5 @@
+export const VERSION = "0.1.0";
+
 export const LIMITS = {
   bytes: 10 * 1024 * 1024,
   events: 12_000,

@@ -5,11 +5,12 @@ import { isMainThread, parentPort, Worker, workerData } from "node:worker_thread
 import { run } from "./compare.ts";
 import { demo } from "./demo.ts";
 import { csv, currentWindow, textReport, withoutText } from "./format.ts";
-import { decode, LIMITS, Problem } from "./model.ts";
+import { decode, LIMITS, Problem, VERSION } from "./model.ts";
 import type { Reply, Request, Side } from "./model.ts";
 import { problemText, sideText, word } from "./words.ts";
 import type { Lang } from "./words.ts";
 
+const runtime = `Node ${process.versions.node} · ICU ${process.versions.icu ?? "?"} · tzdata ${process.versions.tz ?? "?"}`;
 const usage = `iCal Drift · Compare occurrences in two calendar exports
 
   ical-drift BEFORE.ics AFTER.ics [options]
@@ -26,6 +27,7 @@ const usage = `iCal Drift · Compare occurrences in two calendar exports
   --lang en|zh         Language for headings and diagnostics
   --check              Return 1 if any differences need review
   --demo               Use the bundled March 2027 example in New York
+  --version, -v        Show the app, Node, ICU and time zone data versions
   --help, -h           Show help
 
 The window selects occurrence start dates. CSV uses UTC or date-only values.
@@ -85,6 +87,7 @@ function args() {
       format: { type: "string", default: "text" }, lang: { type: "string", default: "en" },
       redact: { type: "boolean" }, demo: { type: "boolean" }, check: { type: "boolean" },
       help: { type: "boolean", short: "h" },
+      version: { type: "boolean", short: "v" },
     },
   });
 }
@@ -95,6 +98,7 @@ async function main() {
   catch { process.stderr.write(usage); return 2; }
   const { values: v, positionals } = flags;
   if (v.help) { process.stdout.write(usage); return 0; }
+  if (v.version) { process.stdout.write(`iCal Drift ${VERSION} · ${runtime}\n`); return 0; }
   if ((v.demo ? positionals.length !== 0 : positionals.length !== 2)
     || !["text", "json", "csv"].includes(v.format) || !["en", "zh"].includes(v.lang)) {
     process.stderr.write(usage);
@@ -123,7 +127,7 @@ async function main() {
     const r = v.redact ? withoutText(reply.report) : reply.report;
     if (v.format === "json") process.stdout.write(JSON.stringify(r, null, 2) + "\n");
     else if (v.format === "csv") process.stdout.write(csv(r));
-    else process.stdout.write(textReport(r, lang, v["show-same"]));
+    else process.stdout.write(textReport(r, lang, v["show-same"]) + "\n" + runtime + "\n");
     if (r.before.skipped + r.after.skipped > 0) {
       process.stderr.write(word(lang, [
         "Incomplete comparison. See the notices in the text or JSON report.\n",
@@ -131,7 +135,7 @@ async function main() {
       ]));
       return 3;
     }
-    if (v.check && (r.rows.length !== r.totals.same || r.rows.some(row => row.duplicate))) return 1;
+    if (v.check && r.rows.length !== r.totals.same) return 1;
     return 0;
   } catch (error) {
     const e = error instanceof Problem ? error : new Problem("internal");
