@@ -4,6 +4,7 @@ import { LIMITS, Problem, VERSION, decode } from "../model.ts";
 import type { Options, Reply, Report, Request, Side } from "../model.ts";
 import { problemText, sideText, word } from "../words.ts";
 import type { Lang } from "../words.ts";
+import { readBytes } from "./file.ts";
 import { icon, logo } from "./icons.ts";
 import { escape as esc, help, timeline } from "./markup.ts";
 import { renderReport } from "./report.ts";
@@ -131,13 +132,14 @@ function draw() {
 
 function pick(side: Side, selected: FileList | null) {
   if (!selected?.length) return;
-  if (selected.length > 1 || selected[0].size > LIMITS.bytes) {
+  const file = selected[0];
+  if (selected.length > 1 || file.size > LIMITS.bytes) {
     delete files[side];
     home();
     byId("problem").textContent = selected.length > 1 ? t("Choose one file for each side.", "每侧请选择一份文件。") : word(lang, problemText.bytes);
     return;
   }
-  files[side] = selected[0];
+  files[side] = file;
   home();
   const next = files.before && files.after ? "#compare" : `[data-action="pick-${files.before ? "after" : "before"}"]`;
   document.querySelector<HTMLElement>(next)?.focus({ preventScroll: true });
@@ -149,8 +151,8 @@ function openModal(content: string) {
   dialog.showModal();
 }
 
-async function read(side: Side) {
-  try { return decode(new Uint8Array(await files[side]!.arrayBuffer()), side); }
+async function read(file: File, side: Side, signal: AbortSignal) {
+  try { return decode(new Uint8Array(await readBytes(file, signal)), side); }
   catch (error) { if (error instanceof Problem) throw error; throw new Problem("read", side); }
 }
 
@@ -176,13 +178,18 @@ function runInWorker(request: Request, signal: AbortSignal) {
 
 async function compare(isExample: boolean) {
   if (active) return;
+  const { before, after } = files;
   const controller = new AbortController();
   active = controller;
   openModal(`<h2 id="dialog-title">${t("Checking dates…", "正在核对日期…")}</h2>
     <p>${t("Expanding recurring events in this tab.", "正在本地展开重复日程。")}</p>
     <button class="plain" data-action="dismiss">${t("Cancel", "取消")}</button>`);
   try {
-    const request = isExample ? demo : { options, before: await read("before"), after: await read("after") };
+    const request = isExample ? demo : {
+      options,
+      before: await read(before!, "before", controller.signal),
+      after: await read(after!, "after", controller.signal),
+    };
     if (controller.signal.aborted) return;
     const result = await runInWorker(request, controller.signal);
     if (controller.signal.aborted) return;

@@ -4,7 +4,7 @@
 
 [打开网页版](https://cutekillerxk.github.io/ical-drift/?lang=zh) · [查看示例报告](https://cutekillerxk.github.io/ical-drift/?lang=zh#demo) · [English](README.md) · [下载版本](https://github.com/cutekillerxk/ical-drift/releases) · [命令行](#命令行)
 
-[两份示例文件](examples)在 2027 年 3 月都安排了 **8 次日程**。逐次对照会发现，纽约进入夏令时后，原本早上 9 点的周会变成了 10 点。原计划停开的一次周会又出现了，另一次调研会议却没了。
+示例中，[迁移前](examples/before.ics)和[迁移后](examples/after.ics)在 2027 年 3 月都安排了 **8 次日程**。逐次对照会发现，纽约进入夏令时后，原本早上 9 点的周会变成了 10 点。原计划停开的一次周会又出现了，另一次调研会议却没了。
 
 ![示例报告展示两次时间变化、一次地点变化、两个单侧日程和一组疑似标识重写](docs/report-zh.png)
 
@@ -64,10 +64,21 @@ node build/ical-drift.mjs old.ics new.ics --from 2027-01-01 --to 2027-12-31 --zo
 
 - 使用 [ical.js](https://github.com/kewisch/ical.js) 解析属性、[rrule-temporal](https://github.com/ggaabe/rrule-temporal) 展开规则、[Temporal](https://github.com/fullcalendar/temporal-polyfill) 处理时间。支持从每小时到每年的规则、点时间 `RDATE`、`EXDATE`、单次改期和取消。
 - 使用运行环境的 IANA 时区库，忽略内嵌 `VTIMEZONE` 规则。Windows 时区名通过 [Unicode CLDR](https://github.com/unicode-org/cldr) 的全球默认映射转为 IANA 标识。遇到这些情况会显示提示。未知时区将排除同一 UID 的两侧日程。无时区时间按所选显示时区解释。
+- 如果第一场周会落在调快时钟跳过的时段内，写成 02:30 的日程当天可能会在 03:30 开始，后续周会仍保留 02:30。此时，按小时、同日多个时刻、使用 `BYSETPOS` 或跳时跨日的规则会被排除。[复现这个一小时的差异](#首次日程遇到跳时)
 - 暂不支持自定义时区、非公历、冲突的主日程、缺少主日程的例外、`RANGE=THISANDFUTURE`、`EXRULE`、含时间段的 `RDATE`，以及按分钟或秒重复的规则。受影响的日程组会被排除并标明原因。
 - 每份文件只接受一个 UTF-8 的 `VCALENDAR`，上限 10 MiB、12,000 条 VEVENT、展开后 25,000 次日程。单次比对最长 732 天。超长字段、密集规则和展开后的文字总量另有限制。工作线程运行超过 20 秒后停止。
 
 **时区版本会改变未来日程的计算结果。** [独立 Python 核验](scripts/verify-zones.py)覆盖 7 个时区和 8 种重复规则。Node 24.16.0 和 Python 都使用 IANA 2026b 时，3,036 个开始时间全部一致。仅将 Python 侧更新到 IANA 2026f 后出现了 209 个差异，全部来自卡萨布兰卡。排查时请先用 `--version` 核对时区版本，并尽量更新浏览器和操作系统。[复现方法](docs/verification.md)
+
+## 首次日程遇到跳时
+
+用[迁移前](examples/gap-before.ics)和[迁移后](examples/gap-after.ics)两份合成样本，选择纽约时区及 2026 年 3 月 8 日至 15 日。也可以在构建后运行下面的命令。
+
+```sh
+node build/ical-drift.mjs examples/gap-before.ics examples/gap-after.ics --from 2026-03-08 --to 2026-03-15 --zone America/New_York --lang zh --show-same --check
+```
+
+3 月 8 日纽约从 02:00 跳到 03:00。按 [RFC 5545 §3.3.5](https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.5)，当日显式写出的 02:30 按跳时前的偏移量解释，与 03:30 对应同一时刻。按 [§3.3.10](https://datatracker.ietf.org/doc/html/rfc5545#section-3.3.10)，首场计入次数，之后从原始开始时间继承钟点。3 月 15 日就能看到 **02:30 → 03:30，+60 分钟**，命令返回 1。独立 Python 核验另覆盖 7 个时区的 98 组此类重复日程，共 679 次。
 
 ## 本地开发
 

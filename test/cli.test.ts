@@ -36,6 +36,17 @@ test("check mode signals differences, same inputs pass, invalid options fail", (
   assert.equal(cli("missing.ics", "examples/before.ics").status, 2);
 });
 
+test("check detects a later shift even when two starts resolve to the same spring instant", () => {
+  const r = cli("examples/gap-before.ics", "examples/gap-after.ics", "--zone", "America/New_York",
+    "--from", "2026-03-15", "--to", "2026-03-15", "--check", "--format", "json");
+  assert.equal(r.status, 1, r.stderr);
+  const report = JSON.parse(r.stdout);
+  assert.equal(report.rows.length, 1);
+  assert.equal(report.rows[0].deltaSeconds, 3600);
+  assert.equal(report.rows[0].before.start, "2026-03-15T06:30:00Z");
+  assert.equal(report.rows[0].after.start, "2026-03-15T07:30:00Z");
+});
+
 test("incomplete data exits 3 even in check mode", () => {
   const r = cli("examples/custom-zone.ics", "examples/after.ics", "--from", "2027-03-01", "--check", "--format", "json");
   assert.equal(r.status, 3);

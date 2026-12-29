@@ -56,19 +56,19 @@ function checkToken(key: string, token: string, allDay: boolean) {
 function ruleFor(line: string, start: Stamp) {
   const raw = line.toUpperCase();
   if (raw.length > 2048 || !/^RRULE:[0-9A-Z,;=+-]+$/.test(raw)) throw new Unsupported("rule");
-  const seen = new Set<string>();
+  const parts = new Map<string, string>();
   for (const chunk of raw.slice(6).split(";")) {
     const [key, token, extra] = chunk.split("=");
-    if (extra !== undefined || !token || !ruleKeys.has(key) || seen.has(key)) {
+    if (extra !== undefined || !token || !ruleKeys.has(key) || parts.has(key)) {
       throw new Unsupported("rule");
     }
     if ((key === "INTERVAL" || key === "COUNT") && (!/^\d+$/.test(token) || +token < 1 || +token > 2_147_483_647)) {
       throw new Unsupported("rule");
     }
     checkToken(key, token, start.zone === null);
-    seen.add(key);
+    parts.set(key, token);
   }
-  if (!seen.has("FREQ") || (seen.has("COUNT") && seen.has("UNTIL"))) throw new Unsupported("rule");
+  if (!parts.has("FREQ") || (parts.has("COUNT") && parts.has("UNTIL"))) throw new Unsupported("rule");
 
   const day = start.time.toPlainDate().toString().replaceAll("-", "");
   const clock = start.time.toPlainTime().toString({ smallestUnit: "second" }).replaceAll(":", "");
@@ -76,14 +76,48 @@ function ruleFor(line: string, start: Stamp) {
   if (start.zone === "UTC") first = `DTSTART:${day}T${clock}Z`;
   else if (start.zone === "floating") first = `DTSTART:${day}T${clock}`;
   else if (start.zone !== null) first = `DTSTART;TZID=${start.zone}:${day}T${clock}`;
-  return new RRuleTemporal({
-    rruleString: `${first}\n${raw}`,
+  const create = (spec: string) => new RRuleTemporal({
+    rruleString: `${first}\n${spec}`,
     tzid: start.time.timeZoneId,
     temporal: Temporal,
     strict: true,
     maxIterations: 50_000,
     maxCandidateEvaluations: 50_000,
   });
+
+  const local = start.gapLocal;
+  const serialize = () => "RRULE:" + [...parts].map(([k, v]) => k + "=" + v).join(";");
+  if (local) {
+    // The resolved first instant can have a different clock reading. Validate
+    // its calendar pattern separately from the original wall-time filters.
+    if (parts.get("FREQ") === "HOURLY" || parts.has("BYSETPOS")
+      || !local.toPlainDate().equals(start.time.toPlainDate())) throw new Unsupported("gap-rule");
+    const filters = { BYHOUR: local.hour, BYMINUTE: local.minute, BYSECOND: local.second };
+    for (const [key, value] of Object.entries(filters)) {
+      const token = parts.get(key);
+      if (token?.includes(",")) throw new Unsupported("gap-rule");
+      if (token && +token !== value) throw new Unsupported("rule", "DTSTART");
+      parts.delete(key);
+    }
+  }
+
+  // RFC 5545 §3.8.5.3 leaves a series undefined if its first date falls
+  // outside the recurrence pattern. Avoid inserting an extra start.
+  const rule = create(local ? serialize() : raw);
+  const instant = new Date(start.time.epochMilliseconds);
+  if (!rule.between(instant, instant, true).length) throw new Unsupported("rule", "DTSTART");
+  if (!local) return rule;
+
+  // RFC 5545 §§3.3.5, 3.3.10. slotsFor adds the explicit gap DTSTART once,
+  // using the pre-gap offset. The generator skips nonexistent local times,
+  // so count that first start here and restore the written clock for the rest.
+  const count = parts.get("COUNT");
+  if (count && +count === 1) return undefined;
+  if (count) parts.set("COUNT", String(+count - 1));
+  parts.set("BYHOUR", String(local.hour));
+  parts.set("BYMINUTE", String(local.minute));
+  parts.set("BYSECOND", String(local.second));
+  return create(serialize());
 }
 
 function slotsFor(master: Event, start: Stamp, calendar: Calendar, window: Window) {
@@ -110,11 +144,7 @@ function slotsFor(master: Event, start: Stamp, calendar: Calendar, window: Windo
     const [from, end] = start.zone === null ? window.days : window.timed;
     try {
       rule = ruleFor(ruleLine, start);
-      // RFC 5545 §3.8.5.3 leaves a series undefined if its first date falls
-      // outside the recurrence pattern. Avoid inserting an extra start.
-      const first = new Date(start.time.epochMilliseconds);
-      if (!rule.between(first, first, true).length) throw new Unsupported("rule", "DTSTART");
-      const generated = rule.between(new Date(from), new Date(end - 1), true);
+      const generated = rule?.between(new Date(from), new Date(end - 1), true) ?? [];
       for (const time of generated) add({ time, zone: start.zone });
     } catch (error) {
       if (error instanceof Unsupported || error instanceof Problem) throw error;

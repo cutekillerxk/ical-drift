@@ -142,6 +142,77 @@ test("spring gap is skipped in a generated series, explicit gap time is disclose
   assert.ok(explicit.notices.some(n => n.code === "dst-edge"));
 });
 
+const firstInGap = "DTSTART;TZID=America/New_York:20260308T023000";
+
+test("a gap DTSTART counts once but does not change later local hours", () => {
+  for (const dt of [firstInGap, "DTSTART:20260308T023000"]) {
+    for (const limit of ["COUNT=2", dt === firstInGap ? "UNTIL=20260315T063000Z" : "UNTIL=20260315T023000"]) {
+      const r = inspect(one(dt, "1", "RRULE:FREQ=WEEKLY;BYDAY=SU;" + limit));
+      assert.deepEqual(r.rows.map(row => row.before?.start), [
+        "2026-03-08T07:30:00Z", "2026-03-15T06:30:00Z",
+      ], dt + " " + limit);
+      assert.equal(r.before.skipped, 0);
+      assert.ok(r.notices.some(n => n.code === "dst-edge"));
+    }
+  }
+  const once = inspect(one(firstInGap, "1", "RRULE:FREQ=DAILY;COUNT=1", "EXDATE:20260308T073000Z"));
+  assert.equal(once.before.occurrences, 0);
+  assert.equal(once.before.skipped, 0);
+});
+
+test("a half-hour gap preserves minutes and seconds, including explicit clock filters", () => {
+  const series = one("DTSTART;TZID=Australia/Lord_Howe:20261004T021032", "1",
+    "RRULE:FREQ=DAILY;BYHOUR=2;BYMINUTE=10;BYSECOND=32;COUNT=2");
+  const r = inspect(series, { from: "2026-10-01", to: "2026-10-10", zone: "Australia/Lord_Howe" });
+  assert.deepEqual(r.rows.map(row => row.before?.start), [
+    "2026-10-03T15:40:32Z", "2026-10-04T15:10:32Z",
+  ]);
+});
+
+test("an explicit first gap counts but a later generated gap does not consume COUNT", () => {
+  const r = inspect(one(firstInGap, "1", "RRULE:FREQ=WEEKLY;COUNT=54"),
+    { from: "2027-03-01", to: "2027-03-31" });
+  assert.deepEqual(r.rows.map(row => row.before?.start), [
+    "2027-03-07T07:30:00Z", "2027-03-21T06:30:00Z",
+  ]);
+});
+
+test("a gap start keeps EXDATE and an override entering from outside the window aligned", () => {
+  const master = one(firstInGap, "1", "RRULE:FREQ=WEEKLY;COUNT=3", "EXDATE:20260315T063000Z");
+  const moved = ev("UID:1", "RECURRENCE-ID:20260322T063000Z", "DTSTART:20260316T130000Z");
+  const r = compareFiles(cal(master, moved), cal(), { from: "2026-03-10", to: "2026-03-17" });
+  assert.equal(r.before.skipped, 0);
+  assert.deepEqual(r.rows.map(row => row.before?.start), ["2026-03-16T13:00:00Z"]);
+  assert.equal(r.rows[0].before?.original, "2026-03-22T06:30:00Z");
+});
+
+test("unsupported gap rules are isolated without dropping other UIDs or guessing dates", () => {
+  for (const pattern of ["FREQ=HOURLY", "FREQ=DAILY;BYHOUR=2,9", "FREQ=MONTHLY;BYDAY=SU;BYSETPOS=2"]) {
+    const a = cal(one(firstInGap, "a", "RRULE:" + pattern + ";COUNT=3"), one());
+    const b = cal(one("DTSTART:20260308T073000Z", "a"), one());
+    const r = compareFiles(a, b);
+    assert.equal(r.before.skipped, 1);
+    assert.equal(r.after.skipped, 1);
+    assert.equal(r.totals.same, 1);
+    assert.equal(r.rows.length, 1);
+    assert.ok(r.notices.some(n => n.code === "gap-rule" && n.skipped === 1));
+  }
+  const invalid = inspect(one(firstInGap, "a", "RRULE:FREQ=WEEKLY;BYDAY=TU;COUNT=2"));
+  assert.ok(invalid.notices.some(n => n.code === "rule" && n.detail === "DTSTART"));
+  const skippedDate = inspect(one("DTSTART;TZID=Pacific/Apia:20111230T090000", "a", "RRULE:FREQ=DAILY;COUNT=2"),
+    { from: "2011-12-29", to: "2012-01-01", zone: "Pacific/Apia" });
+  assert.ok(skippedDate.notices.some(n => n.code === "gap-rule" && n.skipped === 1));
+});
+
+test("a recurring fall fold uses the first offset without changing subsequent local hours", () => {
+  const r = inspect(one("DTSTART;TZID=America/New_York:20261101T013000", "1", "RRULE:FREQ=WEEKLY;COUNT=2"),
+    { from: "2026-11-01", to: "2026-11-15" });
+  assert.deepEqual(r.rows.map(row => row.before?.start), [
+    "2026-11-01T05:30:00Z", "2026-11-08T06:30:00Z",
+  ]);
+  assert.equal(r.before.skipped, 0);
+});
+
 test("fall fold selects the first occurrence and discloses it", () => {
   const r = inspect(one("DTSTART;TZID=America/New_York:20261101T013000"), { from: "2026-11-01", to: "2026-11-02" });
   assert.equal(r.rows[0].before?.start, "2026-11-01T05:30:00Z");

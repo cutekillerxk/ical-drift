@@ -1,4 +1,4 @@
-export const VERSION = "0.2.0";
+export const VERSION = "0.2.1";
 
 export const LIMITS = {
   bytes: 10 * 1024 * 1024,
@@ -39,7 +39,7 @@ export type NoticeCode =
   | "no-id" | "duplicate" | "detached" | "invalid-date" | "unknown-zone"
   | "rule" | "range" | "duration" | "invalid-event" | "frequency" | "period"
   | "floating" | "embedded" | "counterpart" | "empty" | "calendar-scale"
-  | "exception" | "dst-edge" | "windows";
+  | "exception" | "dst-edge" | "gap-rule" | "windows";
 
 export interface Notice {
   side: Side;

@@ -144,6 +144,14 @@ try {
   await screenshot(mobile, "home-zh");
   await checkDemo(mobile, true);
   await mobile.setViewportSize(phone);
+  await selectFiles(mobile, "examples/gap-before.ics", "examples/gap-after.ics");
+  await mobile.locator("#from").fill("2026-03-15");
+  await mobile.locator("#to").fill("2026-03-15");
+  await mobile.locator("#zone").fill("America/New_York");
+  await mobile.locator("#compare").click();
+  await mobile.locator("#report-heading").waitFor();
+  assert.match(await mobile.locator(".meeting").innerText(), /02:30[\s\S]*03:30[\s\S]*\+60 分钟/);
+  await mobile.locator(".report-nav button").first().click();
   await mobile.locator('[data-action="language"]').click();
   assert.equal(await mobile.locator("html").getAttribute("lang"), "en");
   await mobile.locator('[data-action="demo"]').click();

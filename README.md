@@ -4,7 +4,7 @@
 
 [Open iCal Drift](https://cutekillerxk.github.io/ical-drift/) · [Explore the example](https://cutekillerxk.github.io/ical-drift/#demo) · [中文说明](README.zh-CN.md) · [Releases](https://github.com/cutekillerxk/ical-drift/releases) · [Command line](#command-line)
 
-The [example exports](examples) each contain **eight meetings in March 2027**. The totals look right. One weekly review moved from 09:00 to 10:00 after New York entered daylight saving time. A skipped week also came back, and a research meeting disappeared.
+The [before](examples/before.ics) and [after](examples/after.ics) exports each contain **eight meetings in March 2027**. The totals look right. One weekly review moved from 09:00 to 10:00 after New York entered daylight saving time. A skipped week also came back, and a research meeting disappeared.
 
 ![The example report shows two moved meetings, a room change, two one-sided dates and a possible ID change](docs/report.png)
 
@@ -64,6 +64,7 @@ People have described [manually comparing imported events side by side](https://
 
 - Recurrence expansion uses [rrule-temporal](https://github.com/ggaabe/rrule-temporal) with [ical.js](https://github.com/kewisch/ical.js) property parsing and [Temporal](https://github.com/fullcalendar/temporal-polyfill). The engine handles hourly through yearly rules, point-valued `RDATE`, `EXDATE`, individual overrides and cancellations.
 - Time zones use the runtime IANA database. Embedded `VTIMEZONE` rules are ignored, and exact Windows zone names map through [Unicode CLDR](https://github.com/unicode-org/cldr) global defaults. These assumptions are flagged. Unknown zones exclude the affected UID on both sides. Times with no zone use the selected display zone.
+- If the first start falls in a clock gap, a weekly meeting written as 02:30 may start at 03:30 just once. Later dates retain 02:30. In this case the tool excludes hourly rules, multiple times per day, `BYSETPOS` and jumps into another date. [Reproduce the one-hour shift](docs/verification.md#when-the-first-meeting-falls-in-a-clock-gap)
 - Unsupported cases include custom zones, non-Gregorian calendars, conflicting masters, orphan exceptions, `RANGE=THISANDFUTURE`, `EXRULE`, `RDATE` periods and minutely or secondly rules. Unsupported groups are excluded with a notice.
 - One UTF-8 `VCALENDAR` per file. The working limits are 10 MiB, 12,000 VEVENT records and 25,000 expanded starts per side, up to 732 days per run. Large fields, dense recurrence rules and expanded text have additional limits. A worker times out after 20 seconds.
 

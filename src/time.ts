@@ -15,6 +15,8 @@ export interface Stamp {
   time: Temporal.ZonedDateTime;
   /** null = all-day, "floating" = interpreted in the selected display zone. */
   zone: string | null;
+  /** The wall time entered in a gap, before conversion to an actual instant. */
+  gapLocal?: Temporal.PlainDateTime;
 }
 
 const dayFormat = /^\d{4}-\d{2}-\d{2}$/;
@@ -77,7 +79,13 @@ function parseStamp(raw: unknown, type: string, tzid: string | undefined, calend
   const time = local.toZonedDateTime(zone);
   // Explicit timestamps follow RFC 5545's first fold / pre-gap offset convention.
   try { local.toZonedDateTime(zone, { disambiguation: "reject" }); }
-  catch { info(calendar, "dst-edge"); }
+  catch {
+    info(calendar, "dst-edge");
+    // A fall-back fold also fails "reject", but keeps the written clock time.
+    if (!local.equals(time.toPlainDateTime())) {
+      return { time, zone: tzid ? zone : "floating", gapLocal: local };
+    }
+  }
   return { time, zone: tzid ? zone : "floating" };
 }
 

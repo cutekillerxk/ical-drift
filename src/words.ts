@@ -55,6 +55,7 @@ export const noticeText: Record<NoticeCode, Words> = {
   "calendar-scale": ["Only Gregorian calendars are supported.", "仅支持公历日历。"],
   exception: ["An exception conflicts with the original recurrence set or uses unsupported rules.", "例外与重复日程规则冲突，或使用了不支持的规则。"],
   "dst-edge": ["A clock change makes an explicit local time ambiguous or nonexistent. The pre-change offset was used.", "时钟切换导致本地时间重复或不存在，已使用切换前的偏移量。"],
+  "gap-rule": ["The first local time falls in a clock gap. This recurrence pattern cannot be expanded reliably.", "首次开始时间落在调快时钟跳过的时段内，无法可靠展开这条重复规则。"],
   windows: ["Windows time zones use Unicode CLDR's global mappings. Regional rules can differ.", "Windows 时区按 Unicode CLDR 全球默认值映射，可能与本地规则不同。"],
 };
 

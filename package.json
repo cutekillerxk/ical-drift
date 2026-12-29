@@ -1,6 +1,6 @@
 {
   "name": "ical-drift",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Compare the actual meetings in two .ics calendar exports, including recurring exceptions and daylight saving shifts.",
   "private": true,
   "type": "module",
