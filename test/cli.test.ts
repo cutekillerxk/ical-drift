@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { csv, delta, textReport, when, withoutText } from "../src/format.ts";
+import { compare } from "../src/compare.ts";
+import { demo } from "../src/demo.ts";
+import { cal, ev, compareFiles } from "./helpers.ts";
+
+function cli(...args: string[]) {
+  return spawnSync(process.execPath, ["src/cli.ts", ...args], { encoding: "utf8", timeout: 15_000 });
+}
+
+test("the isolated CLI and library produce the same JSON", () => {
+  const result = cli("--demo", "--format", "json");
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), compare(demo));
+  assert.equal(result.stderr, "");
+});
+
+test("check mode signals differences, same inputs pass, invalid options fail", () => {
+  const diff = cli("--demo", "--check");
+  assert.equal(diff.status, 1);
+  assert.match(diff.stdout, /Moved \+60 min/);
+  const same = cli("examples/before.ics", "examples/before.ics", "--from", "2027-03-01", "--check");
+  assert.equal(same.status, 0, same.stderr);
+  assert.match(same.stdout, /Unchanged 8/);
+  assert.equal(cli("--demo", "--bad").status, 2);
+  assert.equal(cli("--demo", "--zone", "Etc/Bad-Zone").status, 2);
+  assert.equal(cli("missing.ics", "examples/before.ics").status, 2);
+});
+
+test("incomplete data exits 3 even in check mode", () => {
+  const r = cli("examples/custom-zone.ics", "examples/after.ics", "--from", "2027-03-01", "--check", "--format", "json");
+  assert.equal(r.status, 3);
+  assert.equal(JSON.parse(r.stdout).before.skipped, 1);
+  assert.match(r.stderr, /Incomplete/);
+});
+
+test("text redaction hides titles and locations without erasing time shifts", () => {
+  const r = withoutText(compare(demo));
+  for (const output of [JSON.stringify(r), textReport(r, "zh"), csv(r)]) {
+    assert.doesNotMatch(output, /Studio walkthrough|Building 4/);
+    assert.match(output, /2027-03-15/);
+  }
+  assert.equal(cli("--demo", "--redact", "--lang", "zh").stdout.includes("+60 分钟"), true);
+});
+
+test("CSV quotes cells and neutralizes formulas, text output strips terminal controls", () => {
+  const e = ev("UID:1", "DTSTART:20260301T130000Z", 'SUMMARY:=SUM(1\\,2)"', "LOCATION:  @x\u001b[0m");
+  const report = compareFiles(cal(e), cal());
+  const output = csv(report);
+  assert.ok(output.includes('"\u0027=SUM(1,2)"""'));
+  assert.ok(output.includes('"\u0027  @x'));
+  assert.doesNotMatch(textReport(report, "en"), /\u001b/);
+});
+
+test("display uses local dates for timed events and inclusive labels for all-day spans", () => {
+  const report = compare(demo);
+  const allDay = report.rows.find(row => row.before?.allDay)?.before;
+  assert.ok(allDay);
+  assert.deepEqual(when(allDay, "Pacific/Honolulu", "en"),
+    { date: "2027-03-19 – 2027-03-20", time: "All day" });
+  const shifted = report.rows.find(row => row.kind === "shifted")!;
+  assert.equal(delta(shifted, "en"), "+60 min");
+  assert.equal(when(shifted.after!, "America/New_York", "zh").time, "10:00–10:45");
+});
