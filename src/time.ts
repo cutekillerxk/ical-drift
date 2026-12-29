@@ -81,13 +81,22 @@ function parseStamp(raw: unknown, type: string, tzid: string | undefined, calend
   return { time, zone: tzid ? zone : "floating" };
 }
 
+function rawValue(line: string): string {
+  // TZID and extension parameters can contain a colon inside a quoted string.
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === '"') quoted = !quoted;
+    if (!quoted && line[i] === ":") return line.slice(i + 1);
+  }
+  throw new Unsupported("invalid-date");
+}
+
 export function stamps(line: string, calendar: Calendar, window: Window): Stamp[] {
   const [, params, type, ...values] = parseLine(line);
   if (params.range !== undefined) throw new Unsupported("range");
   if (type === "period") throw new Unsupported("period");
   // Some parsers quietly normalize truncated or malformed timestamps.
-  const payload = line.substring(line.lastIndexOf(":") + 1);
-  const tokens = payload.split(",");
+  const tokens = rawValue(line).split(",");
   const valid = type === "date" ? /^\d{8}$/ : /^\d{8}T\d{6}Z?$/;
   if (tokens.length !== values.length || !tokens.every(v => valid.test(v))) {
     throw new Unsupported("invalid-date");

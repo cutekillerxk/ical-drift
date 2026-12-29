@@ -128,3 +128,29 @@ test("too many visible occurrences abort instead of truncating", () => {
     e => e instanceof Problem && e.code === "occurrences" && e.side === "before");
   assert.ok(LIMITS.occurrences < 30_000);
 });
+
+test("out-of-range BY values are never silently discarded by a permissive library", () => {
+  for (const part of [
+    "BYHOUR=99", "BYMINUTE=1,-2", "BYSECOND=70", "BYDAY=0MO", "BYDAY=54TU", "BYMONTHDAY=0",
+    "BYYEARDAY=367", "BYWEEKNO=54", "BYMONTH=13", "BYSETPOS=-367", "WKST=ZZ", "UNTIL=20260231T000000Z",
+  ]) {
+    const r = inspect(one(local, "1", "RRULE:FREQ=YEARLY;" + part));
+    assert.equal(r.before.skipped, 1, part);
+    assert.equal(r.notices[0].code, "rule", part);
+  }
+});
+
+test("DTSTART outside the pattern is flagged instead of manufacturing an extra meeting", () => {
+  for (const invalid of ["FREQ=WEEKLY;COUNT=3;BYDAY=TU", "FREQ=DAILY;UNTIL=20260301T140000Z"]) {
+    const r = inspect(one(local, "1", "RRULE:" + invalid));
+    assert.equal(r.before.skipped, 1);
+    assert.equal(r.notices[0].detail, "DTSTART");
+  }
+});
+
+test("a second timestamp cannot be smuggled past the first property value", () => {
+  const r = inspect(one("DTSTART:20260302T090000Z:20260302T100000Z"));
+  assert.equal(r.notices[0].code, "invalid-date");
+  const quoted = inspect(one('DTSTART;X-SOURCE="test:example":20260302T090000Z'));
+  assert.equal(quoted.before.occurrences, 1);
+});

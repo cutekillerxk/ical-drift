@@ -67,6 +67,8 @@ A row with `kind: "missing"` has `after: null`. A row with `kind: "added"` has `
 
 The elapsed duration from `DTEND` is fixed across a recurring series. A nominal `DURATION:P1D` instead follows a local calendar day and can be shorter or longer than 24 hours. A timed appointment with no explicit end has zero duration. An all-day appointment without an end covers one date.
 
+If `DTSTART` falls outside the recurrence rule, [RFC 5545 §3.8.5.3](https://www.rfc-editor.org/rfc/rfc5545#section-3.8.5.3) leaves the generated set undefined. Such a series is excluded with a `rule` notice. A Monday start followed by `BYDAY=TU;COUNT=3` could otherwise be read as four meetings. Out-of-range rule values are rejected before expansion.
+
 ## Partial reports
 
 An excluded UID can represent hundreds of dates. Read `notices` before drawing conclusions from a low difference count. Exit 3 marks a partial report. Informational notes with `skipped: 0` disclose assumptions such as floating timestamps or ignored VTIMEZONE declarations. Only the first 30 notices appear in the browser list. JSON includes the rest.

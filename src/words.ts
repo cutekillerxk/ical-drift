@@ -46,7 +46,7 @@ export const noticeText: Record<NoticeCode, Words> = {
   range: ["Changes to an entire future series are unsupported.", "不支持一次性改动该次及之后所有日程。"],
   duration: ["Invalid duration or end time.", "时长或结束时间无效。"],
   "invalid-event": ["Malformed, repeated or oversized event field.", "日程字段格式有误、重复或过长。"],
-  frequency: ["Minutely and secondly recurrence rules are unsupported.", "不支持按分钟或秒重复的日程。"],
+  frequency: ["Minutely, secondly and sub-day all-day rules are unsupported.", "不支持按分钟或秒重复的日程，全天日程也不支持按小时重复。"],
   period: ["RDATE periods with their own end times are unsupported.", "不支持自带结束时间的 RDATE 时间段。"],
   floating: ["Times without a zone use the selected display zone.", "未指定时区的时间按所选显示时区处理。"],
   embedded: ["Device time zone rules take precedence over embedded VTIMEZONE definitions.", "使用设备的时区规则，忽略文件内嵌的 VTIMEZONE 定义。"],

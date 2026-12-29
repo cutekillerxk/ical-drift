@@ -49,7 +49,7 @@ function home() {
     <section class="hero">
       <div class="intro">
         <h1>${t("Did your meetings <em>move?</em>", "日程迁移后，<em>时间变了吗？</em>")}</h1>
-        <p>${t("Compare two calendar exports, meeting by meeting. Spot daylight saving shifts, missing dates and changes to a recurring series.", "逐次比对两份日历导出文件，找出夏令时带来的时差、遗漏的日期和重复日程里的单次改动。")}</p>
+        <p>${t("Compare two .ics exports, meeting by meeting. Find missing dates, moved events and daylight saving shifts.", "逐次比对两份 .ics 日历，找出夏令时带来的时差、遗漏的日期和重复日程里的单次改动。")}</p>
         <button data-action="demo" class="sample-button">${icon("demo", 16)} ${t("Try an example", "试用示例")}</button>
       </div>
       ${timeline(lang)}

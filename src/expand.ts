@@ -12,6 +12,47 @@ const ruleKeys = new Set([
   "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYMONTH", "BYSETPOS", "WKST",
 ]);
 
+// A parser may silently drop invalid BY* values and then generate perfectly
+// plausible but wrong meetings. Check all values before passing the rule on.
+const numericRanges = new Map<string, [min: number, max: number, signed: boolean]>([
+  ["BYSECOND", [0, 59, false]], ["BYMINUTE", [0, 59, false]], ["BYHOUR", [0, 23, false]],
+  ["BYMONTHDAY", [1, 31, true]], ["BYYEARDAY", [1, 366, true]], ["BYWEEKNO", [1, 53, true]],
+  ["BYMONTH", [1, 12, false]], ["BYSETPOS", [1, 366, true]],
+]);
+const weekday = /^(?:MO|TU|WE|TH|FR|SA|SU)$/;
+
+function checkToken(key: string, token: string, allDay: boolean) {
+  const reject = () => { throw new Unsupported("rule", key); };
+  if (allDay && ["BYSECOND", "BYMINUTE", "BYHOUR"].includes(key)) reject();
+  const range = numericRanges.get(key);
+  if (range) {
+    const [min, max, signed] = range;
+    for (const element of token.split(",")) {
+      const digits = signed ? /^[+-]?\d+$/ : /^\d+$/;
+      if (!digits.test(element) || Math.abs(+element) < min || Math.abs(+element) > max) reject();
+    }
+  }
+  if (key === "WKST" && !weekday.test(token)) reject();
+  if (key === "BYDAY") {
+    for (const element of token.split(",")) {
+      const ordinal = element.slice(0, -2);
+      if (!weekday.test(element.slice(-2)) || (ordinal &&
+        (!/^[+-]?\d{1,2}$/.test(ordinal) || !+ordinal || Math.abs(+ordinal) > 53))) reject();
+    }
+  }
+  if (key === "UNTIL") {
+    if (allDay && /^\d{8}$/.test(token)) Temporal.PlainDate.from(token);
+    else if (!allDay && /^\d{8}T\d{4}[0-5]\dZ?$/.test(token)) Temporal.PlainDateTime.from(token.replace(/Z$/, ""));
+    else reject();
+  }
+  if (key === "FREQ") {
+    if (["MINUTELY", "SECONDLY"].includes(token) || (allDay && token === "HOURLY")) {
+      throw new Unsupported("frequency");
+    }
+    if (!["HOURLY", "DAILY", "WEEKLY", "MONTHLY", "YEARLY"].includes(token)) reject();
+  }
+}
+
 function ruleFor(line: string, start: Stamp) {
   const raw = line.toUpperCase();
   if (raw.length > 2048 || !/^RRULE:[0-9A-Z,;=+-]+$/.test(raw)) throw new Unsupported("rule");
@@ -24,9 +65,7 @@ function ruleFor(line: string, start: Stamp) {
     if ((key === "INTERVAL" || key === "COUNT") && (!/^\d+$/.test(token) || +token < 1 || +token > 2_147_483_647)) {
       throw new Unsupported("rule");
     }
-    if (key === "FREQ" && ["MINUTELY", "SECONDLY"].includes(token)) {
-      throw new Unsupported("frequency");
-    }
+    checkToken(key, token, start.zone === null);
     seen.add(key);
   }
   if (!seen.has("FREQ") || (seen.has("COUNT") && seen.has("UNTIL"))) throw new Unsupported("rule");
@@ -64,6 +103,10 @@ function slotsFor(master: Event, start: Stamp, calendar: Calendar, window: Windo
     const [from, end] = start.zone === null ? window.days : window.timed;
     try {
       const rule = ruleFor(ruleLine, start);
+      // RFC 5545 §3.8.5.3 leaves a series undefined if its first date falls
+      // outside the recurrence pattern. Avoid inserting an extra start.
+      const first = new Date(start.time.epochMilliseconds);
+      if (!rule.between(first, first, true).length) throw new Unsupported("rule", "DTSTART");
       const generated = rule.between(new Date(from), new Date(end - 1), true);
       for (const time of generated) add({ time, zone: start.zone });
     } catch (error) {
