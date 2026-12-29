@@ -139,7 +139,17 @@ export function durationOf(
     const end = oneStamp(endLine, calendar, window);
     checkKind(start, end);
     const ms = end.time.epochMilliseconds - start.time.epochMilliseconds;
-    if (ms < 0 || (start.zone === null && ms === 0)) throw new Unsupported("duration");
+    if (start.zone === null && ms === 0) {
+      // RFC 5545 `3.6.1 and `3.8.2.2. Explicit DTEND is exclusive.
+      // Do not turn a malformed all-day record into a silently matched day.
+      const issue = new Unsupported("all-day-end");
+      issue.source = event.index;
+      issue.allDayEnd = { date: toISO(start) };
+      const next = start.time.toPlainDate().add({ days: 1 }).toString();
+      if (dayFormat.test(next)) issue.allDayEnd.oneDayEnd = next;
+      throw issue;
+    }
+    if (ms < 0) throw new Unsupported("duration");
     // DTEND is an exact elapsed time. A DURATION expressed in days is nominal.
     return start.zone === null ? { days: ms / 86_400_000 } : { seconds: ms / 1000 };
   }

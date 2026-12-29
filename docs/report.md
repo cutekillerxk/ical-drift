@@ -17,6 +17,14 @@ Since 0.2.0, a CSV with exclusions and zero comparable occurrences contains one 
 
 Adding up the counts in `totals` gives the number of rows. The number of rows with a populated `before` equals `before.occurrences`, and likewise for `after`. One review suggestion accounts for one start on each side.
 
+## Equal all-day start and end dates
+
+Since 0.3.0 an explicit all-day `DTEND` equal to `DTSTART` generates a notice with `code: "all-day-end"`. Use `event` for the offending VEVENT number, including when the error is in an exception. The whole group stays excluded on both sides and the CLI returns 3. A missing end, conflicting duration, reversed interval or timed event does not produce this diagnostic.
+
+The optional `allDayEnd` field holds the equal `date` and a conditional `oneDayEnd`, the following date if representable as a four-digit year. It also includes `other: {event, start, end}` when both groups are standalone events sharing one UID and the other side has exactly one valid all-day start in the selected window. The counterpart's end is the computed exclusive end and may be several days later. There is no pairing by title or across recurring groups for this check.
+
+Dates and record numbers survive `--redact`. CSV retains exclusion totals, while JSON keeps the individual details. The UI can page through these warnings and filter the offending start dates without changing the report. [Try it with a public holiday feed](holidays.md).
+
 ## A row
 
 ```json

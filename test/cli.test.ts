@@ -24,6 +24,20 @@ test("version prints the runtime time zone database for reproducing clock discre
   assert.ok(output.stdout.includes("Node " + process.versions.node));
 });
 
+test("all-day guidance survives redaction but the CLI still exits 3", () => {
+  const args = ["examples/all-day-before.ics", "examples/all-day-after.ics",
+    "--from", "2028-02-28", "--to", "2028-03-01", "--zone", "UTC", "--redact"];
+  const plain = cli(...args);
+  assert.equal(plain.status, 3);
+  assert.match(plain.stdout, /DTSTART = DTEND = 2028-02-29/);
+  assert.doesNotMatch(plain.stdout, /Office closed/);
+  const output = cli(...args, "--check", "--format", "json");
+  assert.equal(output.status, 3);
+  const r = JSON.parse(output.stdout);
+  assert.equal(r.notices[0].allDayEnd.other.end, "2028-03-01");
+  assert.equal(r.totals.added + r.totals.missing, 0);
+});
+
 test("check mode signals differences, same inputs pass, invalid options fail", () => {
   const diff = cli("--demo", "--check");
   assert.equal(diff.status, 1);

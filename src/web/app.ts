@@ -1,4 +1,4 @@
-import { demo } from "../demo.ts";
+import { allDayDemo, demo } from "../demo.ts";
 import { csv, currentWindow, withoutText } from "../format.ts";
 import { LIMITS, Problem, VERSION, decode } from "../model.ts";
 import type { Options, Reply, Report, Request, Side } from "../model.ts";
@@ -25,7 +25,7 @@ let lang: Lang = language === "zh" || language === "en" ? language
 let files: Partial<Record<Side, File>> = {};
 let options: Options = currentWindow(localZone);
 let report: Report | null = null;
-let sample = false;
+let sample: Request | undefined;
 let active: AbortController | null = null;
 const t = (en: string, zh: string) => lang === "zh" ? zh : en;
 
@@ -37,7 +37,7 @@ function fileSlot(side: Side) {
     ? (file.size / 1024).toLocaleString(lang, { maximumFractionDigits: 1 }) + " KiB · " + t("Replace", "重新选择")
     : t("browse", "浏览文件");
   return `<div class="slot ${file ? "selected" : ""}" data-side="${side}">
-    <button type="button" data-action="pick-${side}" class="pick" aria-label="${name} · ${file ? esc(file.name) : t("Choose .ics file", "选择 .ics 文件")}">
+    <button type="button" data-action="pick-${side}" class="pick">
       <span class="file-icon">${icon(file ? "check" : "up", 22)}</span>
       <span class="file-info"><strong>${name}</strong>
         <span class="file-hint"><bdi>${hint}</bdi><span class="browse">${prompt}</span></span></span>
@@ -53,7 +53,10 @@ function home() {
       <div class="intro">
         <h1>${t("Did your meetings <em>move?</em>", "日程迁移后，<em>时间变了吗？</em>")}</h1>
         <p>${t("Compare two .ics exports, meeting by meeting. Find missing dates, moved events and daylight saving shifts.", "逐次比对两份 .ics 日历，找出夏令时带来的时差、遗漏的日期和重复日程里的单次改动。")}</p>
-        <button data-action="demo" class="sample-button">${icon("demo", 16)} ${t("Try an example", "试用示例")}</button>
+        <div class="examples">
+          <button data-action="demo" class="sample-button">${icon("demo", 16)} ${t("Try an example", "试用示例")}</button>
+          <button data-action="all-day" class="text-link">${t("Check an all-day event", "核对全天日程")} ${icon("arrow", 15)}</button>
+        </div>
       </div>
       ${timeline(lang)}
     </section>
@@ -104,7 +107,7 @@ function home() {
   });
   byId("workspace").addEventListener("submit", e => {
     e.preventDefault();
-    if (files.before && files.after) void compare(false);
+    if (files.before && files.after) void compare();
   });
 }
 
@@ -118,7 +121,7 @@ function draw() {
       <button data-action="language" lang="${t("zh-CN", "en")}">${icon("language", 17)} ${t("中文", "English")}</button>
       <a href="${github}" target="_blank" rel="noreferrer" aria-label="GitHub">${icon("github", 20)} <span>GitHub</span></a>
     </nav></div>`;
-  if (report) renderReport(byId("main"), report, lang, sample);
+  if (report) renderReport(byId("main"), report, lang, !!sample);
   else home();
   const offline = location.protocol === "file:" ? `<span>${icon("check", 15)} ${t("Offline copy", "离线版")}</span>`
     : `<a download="ical-drift.html" href="./index.html">${icon("download", 15)} ${t("Save offline copy", "保存离线版")}</a>`;
@@ -176,7 +179,7 @@ function runInWorker(request: Request, signal: AbortSignal) {
   });
 }
 
-async function compare(isExample: boolean) {
+async function compare(example?: Request) {
   if (active) return;
   const { before, after } = files;
   const controller = new AbortController();
@@ -185,7 +188,7 @@ async function compare(isExample: boolean) {
     <p>${t("Expanding recurring events in this tab.", "正在本地展开重复日程。")}</p>
     <button class="plain" data-action="dismiss">${t("Cancel", "取消")}</button>`);
   try {
-    const request = isExample ? demo : {
+    const request = example ?? {
       options,
       before: await read(before!, "before", controller.signal),
       after: await read(after!, "after", controller.signal),
@@ -195,7 +198,7 @@ async function compare(isExample: boolean) {
     if (controller.signal.aborted) return;
     if ("error" in result) throw new Problem(result.error, result.side);
     report = result.report;
-    sample = isExample;
+    sample = example;
     dialog.close();
     draw();
     window.scrollTo(0, 0);
@@ -247,11 +250,12 @@ window.addEventListener("drop", e => e.preventDefault());
 document.addEventListener("click", event => {
   const button = (event.target as Element).closest<HTMLButtonElement>("button[data-action]");
   switch (button?.dataset.action) {
-    case "home": report = null; sample = false; draw(); window.scrollTo(0, 0); break;
+    case "home": report = null; sample = undefined; draw(); window.scrollTo(0, 0); break;
     case "language": lang = lang === "zh" ? "en" : "zh"; draw(); break;
     case "help": openModal(help(lang)); break;
     case "licenses": openModal(`<h2 id="dialog-title">${t("Licenses", "许可协议")}</h2><pre>${esc(__LICENSES__)}</pre>`); break;
-    case "demo": void compare(true); break;
+    case "demo": void compare(demo); break;
+    case "all-day": void compare(allDayDemo); break;
     case "pick-before": input("file-before").click(); break;
     case "pick-after": input("file-after").click(); break;
     case "clear-before": delete files.before; home(); break;
@@ -262,11 +266,22 @@ document.addEventListener("click", event => {
     case "json": case "csv": downloadReport(button.dataset.action); break;
     case "samples":
       openModal(`<h2 id="dialog-title">${t("Sample files", "示例文件")}</h2>
-        <p>${t("Compare these synthetic exports for March 2027 in America/New_York. The weekly review shifts after daylight saving begins on March 14.", "请选用 America/New_York 时区，对比 2027 年 3 月的两份虚构数据。3 月 14 日进入夏令时，之后的每周评审出现了时差。")}</p>
-        <div class="actions">${sides.map(s => `<button class="plain" data-action="demo-${s}">${icon("download")} ${s}.ics</button>`).join("")}</div>`); break;
-    case "demo-before": download("before.ics", demo.before, "text/calendar"); break;
-    case "demo-after": download("after.ics", demo.after, "text/calendar"); break;
+        <p>${sample === allDayDemo
+          ? t("Compare February 28 through March 1, 2028 in UTC. The first synthetic file deliberately ends a holiday on its start date.",
+            "选择 UTC 时区，核对 2028 年 2 月 28 日至 3 月 1 日。第一份虚构文件刻意把全天假期的结束日期写成了开始日期。")
+          : t("Compare these synthetic exports for March 2027 in America/New_York. The weekly review shifts after daylight saving begins on March 14.", "请选用 America/New_York 时区，对比 2027 年 3 月的两份虚构数据。3 月 14 日进入夏令时，之后的每周评审出现了时差。")}</p>
+        <div class="actions">${sides.map(s => `<button class="plain" data-action="demo-${s}">${icon("download")} ${sampleName(s)}</button>`).join("")}</div>`); break;
+    case "demo-before": case "demo-after": {
+      const side = button?.dataset.action === "demo-before" ? "before" : "after";
+      if (sample) download(sampleName(side), sample[side], "text/calendar");
+      break;
+    }
   }
 });
 draw();
-if (location.hash === "#demo") void compare(true);
+if (location.hash === "#demo") void compare(demo);
+else if (location.hash === "#all-day") void compare(allDayDemo);
+
+function sampleName(side: Side) {
+  return (sample === allDayDemo ? "all-day-" : "") + side + ".ics";
+}

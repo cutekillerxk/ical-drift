@@ -19,6 +19,8 @@ export interface Calendar {
 export class Unsupported extends Error {
   code: NoticeCode;
   detail?: string;
+  source?: number;
+  allDayEnd?: Notice["allDayEnd"];
 
   constructor(code: NoticeCode, detail?: string) {
     super(code);
@@ -62,14 +64,18 @@ export function value(event: Event, name: string): string | undefined {
   return v;
 }
 
-export function skip(calendar: Calendar, group: Event[], reason: Unsupported): void {
-  const first = group.find(e => !e.properties.has("recurrence-id")) ?? group[0];
+export function skip(calendar: Calendar, group: Event[], reason: Unsupported): Notice {
+  const first = (reason.source && group.find(e => e.index === reason.source))
+    || group.find(e => !e.properties.has("recurrence-id")) || group[0];
   let title: string | undefined;
   try { title = value(first, "summary"); } catch { /* the title itself may be invalid */ }
-  calendar.notices.push({
+  const notice: Notice = {
     side: calendar.side, code: reason.code, skipped: group.length,
     event: first.index, title, detail: reason.detail,
-  });
+  };
+  if (reason.allDayEnd) notice.allDayEnd = reason.allDayEnd;
+  calendar.notices.push(notice);
+  return notice;
 }
 
 export function info(calendar: Calendar, code: NoticeCode): void {

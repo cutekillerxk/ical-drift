@@ -79,6 +79,67 @@ function rowView(row: Row, report: Report, lang: Lang) {
   </details>`;
 }
 
+function dayDiagnostics(host: HTMLElement, report: Report, lang: Lang) {
+  const all = report.notices.filter(n => n.allDayEnd);
+  if (!all.length) return;
+  const zh = lang === "zh";
+  const inWindow = (date: string) => date >= report.window.from && date <= report.window.to;
+  const visible = all.filter(n => inWindow(n.allDayEnd!.date));
+  let subset = visible.length ? visible : all;
+  let index = 0;
+  const multiple = all.length > 1;
+  host.className = "day-problem";
+  host.setAttribute("aria-labelledby", "day-title");
+  host.innerHTML = `<h2 id="day-title">${zh ? "全天日程的起止日期相同" : "An all-day event ends on its start date"}</h2>
+    <p>${zh ? "结束日期不计入日程。若只占一天，DTEND 应写次日。原文件未改动，同一标识的相关日程均已排除。" :
+      "The end date is exclusive. For a one-day event, DTEND should be the next date. Events with the same UID are excluded. Your files are unchanged."}</p>
+    ${multiple ? `<div class="day-controls">
+      <label>${zh ? "查看" : "Show"}
+        <select id="day-scope">
+          <option value="window" ${!visible.length ? "disabled" : ""}>${zh ? "起始日在范围内" : "Starts in window"} (${visible.length})</option>
+          <option value="all" ${!visible.length ? "selected" : ""}>${zh ? "两份文件全部" : "Both files"} (${all.length})</option>
+        </select>
+      </label>
+      <div>
+        <button id="day-prev" aria-label="${zh ? "上一条全天提示" : "Previous all-day notice"}">${icon("back", 17)}</button>
+        <span id="day-index"></span>
+        <button id="day-next" aria-label="${zh ? "下一条全天提示" : "Next all-day notice"}">${icon("arrow", 17)}</button>
+      </div>
+    </div>` : ""}
+    <div class="day-detail" aria-live="polite" aria-atomic="true"></div>`;
+
+  const box = host.querySelector<HTMLElement>(".day-detail")!;
+  const field = (label: string, value: string) =>
+    `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
+  function update() {
+    const n = subset[index];
+    const d = n.allDayEnd!, other = d.other;
+    const side = word(lang, sideText[n.side]);
+    const opposite = word(lang, sideText[n.side === "before" ? "after" : "before"]);
+    const outside = !inWindow(d.date);
+    box.innerHTML = `<dl>
+      ${field(`${side} #${n.event} · DTSTART = DTEND`, d.date)}
+      ${d.oneDayEnd ? field(zh ? "若只占一天，DTEND 应为" : "DTEND for one day", d.oneDayEnd) : ""}
+      ${other ? field(`${opposite} #${other.event} · ${zh ? "同一标识" : "Same UID"}`, `${other.start} → ${other.end}`) : ""}
+    </dl>
+    <p class="day-count">${n.title ? `<bdi>${esc(n.title)}</bdi> · ` : ""}
+      ${outside ? (zh ? "这条记录的开始日期在所选范围外。" : "This record starts outside the selected window.") :
+        (zh ? "可在原文件中按 VEVENT 序号定位。" : "Use the VEVENT number to find the entry in your file.")}
+      ${zh ? "完整提示见 JSON。" : "Export JSON for all notices."}</p>`;
+    if (!multiple) return;
+    host.querySelector("#day-index")!.textContent = `${index + 1} / ${subset.length}`;
+    host.querySelector<HTMLButtonElement>("#day-prev")!.disabled = index === 0;
+    host.querySelector<HTMLButtonElement>("#day-next")!.disabled = index + 1 === subset.length;
+  }
+  if (multiple) {
+    const scope = host.querySelector<HTMLSelectElement>("#day-scope")!;
+    scope.onchange = () => { subset = scope.value === "window" && visible.length ? visible : all; index = 0; update(); };
+    host.querySelector<HTMLButtonElement>("#day-prev")!.onclick = () => { if (index > 0) { index--; update(); } };
+    host.querySelector<HTMLButtonElement>("#day-next")!.onclick = () => { if (index + 1 < subset.length) { index++; update(); } };
+  }
+  update();
+}
+
 function notices(report: Report, lang: Lang) {
   if (!report.notices.length) return "";
   const zh = lang === "zh";
@@ -104,12 +165,14 @@ export function renderReport(host: HTMLElement, r: Report, lang: Lang, sample: b
   const counts = { ...r.totals, changes, duplicates };
   const label = (key: Filter) => key === "changes" ? (zh ? "所有差异" : "Differences")
     : key === "duplicates" ? (zh ? "疑似重复" : "Similar copies") : word(lang, kindText[key]);
+  const incomplete = r.before.skipped + r.after.skipped > 0;
   const title = !r.rows.length ? (zh ? "所选范围内没有可比日程" : "No comparable starts in this window")
     : changes ? (zh ? `有 ${changes} 处需要核对` : `${changes} ${changes === 1 ? "item" : "items"} to check`)
+    : incomplete ? (zh ? "请先核对被排除的日程" : "Review the excluded events")
     : (zh ? "可比的日程均一致" : "All compared meetings agree");
   const startCounts = zh
     ? `迁移前 ${r.before.occurrences} 次 · 迁移后 ${r.after.occurrences} 次`
-    : `${r.before.occurrences} starts before · ${r.after.occurrences} after`;
+    : `${r.before.occurrences} ${r.before.occurrences === 1 ? "start" : "starts"} before · ${r.after.occurrences} after`;
 
   host.innerHTML = `<div class="report">
     <div class="report-nav">
@@ -125,6 +188,7 @@ export function renderReport(host: HTMLElement, r: Report, lang: Lang, sample: b
         <button class="primary" data-action="export">${icon("download", 17)} ${zh ? "导出报告" : "Export report"}</button>
       </div>
     </section>
+    <section id="day-diagnostics"></section>
     ${notices(r, lang)}
     <section class="results">
       <div class="toolbar">
@@ -145,6 +209,7 @@ export function renderReport(host: HTMLElement, r: Report, lang: Lang, sample: b
     <p class="report-note">${icon("info", 16)} ${zh ? "点开任一行查看配对依据。单侧出现的日程可能已移到所选日期范围外。时差按实际经过时间计算。" : "Open a row to check the pairing. One-sided meetings may have moved beyond the selected dates. Shifts show elapsed time."}</p>
     </div>`;
 
+  dayDiagnostics(host.querySelector<HTMLElement>("#day-diagnostics")!, r, lang);
   const query = host.querySelector<HTMLInputElement>("#query")!;
   const buttons = host.querySelectorAll<HTMLButtonElement>("[data-filter]");
   const allRows = host.querySelector<HTMLElement>("#rows")!;

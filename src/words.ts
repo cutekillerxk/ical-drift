@@ -50,6 +50,7 @@ export const noticeText: Record<NoticeCode, Words> = {
   rule: ["Invalid or unsupported recurrence rule.", "重复规则无效或不受支持。"],
   range: ["Changes to an entire future series are unsupported.", "不支持一次性改动该次及之后所有日程。"],
   duration: ["Invalid duration or end time.", "时长或结束时间无效。"],
+  "all-day-end": ["The all-day end date equals the start date. DTEND is exclusive.", "全天日程的结束日期与开始日期相同。DTEND 表示不包含在内的结束日期。"],
   "invalid-event": ["Malformed, repeated or oversized event field.", "日程字段格式有误、重复或过长。"],
   frequency: ["Minutely, secondly and sub-day all-day rules are unsupported.", "不支持按分钟或秒重复的日程，全天日程也不支持按小时重复。"],
   period: ["RDATE periods with their own end times are unsupported.", "不支持自带结束时间的 RDATE 时间段。"],

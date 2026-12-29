@@ -1,4 +1,4 @@
-export const VERSION = "0.2.2";
+export const VERSION = "0.3.0";
 
 export const LIMITS = {
   bytes: 10 * 1024 * 1024,
@@ -39,7 +39,7 @@ export type NoticeCode =
   | "no-id" | "duplicate" | "detached" | "invalid-date" | "unknown-zone"
   | "rule" | "range" | "duration" | "invalid-event" | "frequency" | "period"
   | "floating" | "embedded" | "counterpart" | "empty" | "calendar-scale"
-  | "exception" | "dst-edge" | "gap-rule" | "windows";
+  | "exception" | "dst-edge" | "gap-rule" | "windows" | "all-day-end";
 
 export interface Notice {
   side: Side;
@@ -50,6 +50,14 @@ export interface Notice {
   event?: number;
   title?: string;
   detail?: string;
+  /** Equal DATE values on an excluded record. No inferred occurrence is added. */
+  allDayEnd?: {
+    date: string;
+    /** Exclusive end only if a single day was intended. */
+    oneDayEnd?: string;
+    /** An unambiguous single all-day counterpart within the window. */
+    other?: { event: number; start: string; end: string };
+  };
 }
 
 export interface Instance {

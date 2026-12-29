@@ -16,6 +16,27 @@ DTSTART;VALUE=DATE:20270319
 DTEND;VALUE=DATE:20270321
 END:VEVENT`;
 
+// The first file is deliberately invalid. Keep one comparable event too.
+const dayFile = (end: string) => calendar(`
+BEGIN:VEVENT
+UID:leap@example.invalid
+SUMMARY:Office closed
+DTSTART;VALUE=DATE:20280229
+DTEND;VALUE=DATE:${end}
+END:VEVENT
+BEGIN:VEVENT
+UID:handover@example.invalid
+SUMMARY:Shift handover
+DTSTART:20280228T083000Z
+DURATION:PT15M
+END:VEVENT`);
+
+export const allDayDemo: Request = {
+  options: { from: "2028-02-28", to: "2028-03-01", zone: "UTC" },
+  before: dayFile("20280229"),
+  after: dayFile("20280301"),
+};
+
 export const demo: Request = {
   options: { from: "2027-03-01", to: "2027-03-31", zone: "America/New_York", suggest: true },
   before: calendar(`

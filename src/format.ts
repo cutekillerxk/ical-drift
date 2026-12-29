@@ -58,7 +58,17 @@ export function noticeLabel(n: Notice, lang: Lang) {
   const side = word(lang, sideText[n.side]);
   const which = n.event ? ` #${n.event}` + (n.title ? " " + n.title : "") : "";
   const extra = n.detail ? " (" + n.detail + ")" : "";
-  return `${side}${which} · ${word(lang, noticeText[n.code])}${extra}`;
+  const label = `${side}${which} · ${word(lang, noticeText[n.code])}${extra}`;
+  const d = n.allDayEnd;
+  if (!d) return label;
+  const lines = [label, `DTSTART = DTEND = ${d.date}`];
+  if (d.oneDayEnd) lines.push(lang === "zh" ? `若只占一天，结束日期应为 ${d.oneDayEnd}`
+    : `For one day, end on ${d.oneDayEnd}`);
+  if (d.other) {
+    const other = word(lang, sideText[n.side === "before" ? "after" : "before"]);
+    lines.push(`${other} #${d.other.event} · ${d.other.start} → ${d.other.end}`);
+  }
+  return lines.join(" · ");
 }
 
 export function withoutText(report: Report): Report {
@@ -66,7 +76,10 @@ export function withoutText(report: Report): Report {
   return {
     ...report,
     rows: report.rows.map(row => ({ ...row, before: trim(row.before), after: trim(row.after) })),
-    notices: report.notices.map(n => ({ side: n.side, code: n.code, skipped: n.skipped, event: n.event })),
+    notices: report.notices.map(n => ({
+      side: n.side, code: n.code, skipped: n.skipped, event: n.event,
+      ...(n.allDayEnd ? { allDayEnd: n.allDayEnd } : {}),
+    })),
   };
 }
 

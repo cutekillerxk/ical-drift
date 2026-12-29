@@ -2,7 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
-import { demo } from "../src/demo.ts";
+import { allDayDemo, demo } from "../src/demo.ts";
 import { compare } from "../src/compare.ts";
 import { preview } from "./preview.mjs";
 
@@ -91,6 +91,50 @@ async function selectFiles(page, a, b) {
   assert.ok(await page.locator("#compare").isEnabled());
 }
 
+async function checkAllDay(page, zh) {
+  await page.locator('[data-action="all-day"]').click();
+  const card = page.locator(".day-problem");
+  await card.waitFor();
+  assert.match(await card.innerText(), zh ? /全天日程的起止日期相同/ : /ends on its start date/);
+  assert.deepEqual(await card.locator("dd").allTextContents(),
+    ["2028-02-29", "2028-03-01", "2028-02-29 → 2028-03-01"]);
+  assert.match(await page.locator(".partial summary").innerText(), /2 VEVENT|2 条 VEVENT/);
+  await layouts(page);
+  await page.locator('[data-action="export"]').click();
+  await page.locator("#redact").check();
+  const report = JSON.parse(await download(page, '[data-action="json"]'));
+  assert.equal(report.notices[0].allDayEnd.other.end, "2028-03-01");
+  assert.equal(report.notices[0].title, undefined);
+  await page.locator('[data-action="samples"]').click();
+  for (const side of ["before", "after"]) {
+    assert.equal(await download(page, `[data-action="demo-${side}"]`), allDayDemo[side]);
+  }
+  await page.keyboard.press("Escape");
+  await page.locator(".report-nav button").first().click();
+}
+
+async function checkDayFilter(page) {
+  const both = allDayDemo.before.replace("END:VCALENDAR", [
+    "BEGIN:VEVENT", "UID:new-year@example.invalid", "SUMMARY:Last day",
+    "DTSTART;VALUE=DATE:20281231", "DTEND;VALUE=DATE:20281231", "END:VEVENT", "END:VCALENDAR",
+  ].join("\r\n"));
+  await selectFiles(page, fixture("before", both), fixture("after", allDayDemo.after));
+  await page.fill("#from", allDayDemo.options.from);
+  await page.fill("#to", allDayDemo.options.to);
+  await page.fill("#zone", "UTC");
+  await page.click("#compare");
+  assert.equal(await page.locator("#day-index").innerText(), "1 / 1");
+  assert.ok(await page.locator("#day-next").isDisabled());
+  await page.selectOption("#day-scope", "all");
+  await page.click("#day-next");
+  assert.equal(await page.locator("#day-index").innerText(), "2 / 2");
+  assert.match(await page.locator(".day-count").innerText(), /outside the selected window/);
+  assert.deepEqual(await page.locator(".day-problem dd").allTextContents(), ["2028-12-31", "2029-01-01"]);
+  await page.click("#day-prev");
+  assert.equal(await page.locator("#day-index").innerText(), "1 / 2");
+  await page.locator(".report-nav button").first().click();
+}
+
 async function checkLocation(page, zh) {
   await selectFiles(page, "examples/location-before.ics", "examples/location-after.ics");
   for (const field of ["#from", "#to"]) await page.locator(field).fill("2026-03-17");
@@ -123,6 +167,8 @@ try {
   await page.locator("dialog[open]").waitFor();
   await page.keyboard.press("Escape");
   await checkDemo(page, false);
+  await checkAllDay(page, false);
+  await checkDayFilter(page);
 
   await page.locator("#from").fill(demo.options.from);
   await page.locator("#to").fill(demo.options.to);
@@ -168,6 +214,7 @@ try {
   await screenshot(mobile, "home-zh");
   await checkDemo(mobile, true);
   await mobile.setViewportSize(phone);
+  await checkAllDay(mobile, true);
   await selectFiles(mobile, "examples/gap-before.ics", "examples/gap-after.ics");
   await mobile.locator("#from").fill("2026-03-15");
   await mobile.locator("#to").fill("2026-03-15");

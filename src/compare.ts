@@ -3,7 +3,7 @@ import { readCalendar, skip, Unsupported } from "./calendar.ts";
 import type { Calendar, Event } from "./calendar.ts";
 import { expand } from "./expand.ts";
 import { LIMITS, Problem } from "./model.ts";
-import type { Instance, Pairing, Reply, Report, Request, Row } from "./model.ts";
+import type { Instance, Notice, Pairing, Reply, Report, Request, Row } from "./model.ts";
 import { createWindow } from "./time.ts";
 import type { Window } from "./time.ts";
 
@@ -99,14 +99,27 @@ function difference(before: Instance, after: Instance, pairing: Pairing): Row {
   return row;
 }
 
-function inspect(calendar: Calendar, group: Event[] | undefined, window: Window) {
+function inspect(calendar: Calendar, group: Event[] | undefined, window: Window): Instance[] | Notice {
   if (!group) return [];
   try { return expand(group, calendar, window); }
   catch (error) {
     if (!(error instanceof Unsupported)) throw error;
-    skip(calendar, group, error);
-    return null;
+    return skip(calendar, group, error);
   }
+}
+
+function standaloneEvent(group: Event[] | undefined) {
+  return group?.length === 1 && !["rrule", "rdate", "exdate", "recurrence-id"].some(
+    key => group[0].properties.has(key),
+  );
+}
+
+// Include dates as diagnostic context only. Never infer a fix or match an
+// exception to the one occurrence of a series visible in a narrow window.
+function describeOther(issue: Notice, other: Instance[]) {
+  if (!issue.allDayEnd || other.length !== 1 || !other[0].allDay || other[0].original) return;
+  const { event, start, end } = other[0];
+  issue.allDayEnd.other = { event, start, end };
 }
 
 function inventory(calendar: Calendar) {
@@ -151,10 +164,14 @@ export function compare(request: Request): Report {
     const right = after.groups.get(uid);
     const x = inspect(before, left, window);
     const y = inspect(after, right, window);
-    if (x === null || y === null) {
+    if (!Array.isArray(x) || !Array.isArray(y)) {
       // A parsing failure should not turn a real event into an apparent deletion.
-      if (x && left) skip(before, left, new Unsupported("counterpart"));
-      if (y && right) skip(after, right, new Unsupported("counterpart"));
+      if (standaloneEvent(left) && standaloneEvent(right)) {
+        if (!Array.isArray(x) && Array.isArray(y)) describeOther(x, y);
+        if (!Array.isArray(y) && Array.isArray(x)) describeOther(y, x);
+      }
+      if (Array.isArray(x) && left) skip(before, left, new Unsupported("counterpart"));
+      if (Array.isArray(y) && right) skip(after, right, new Unsupported("counterpart"));
       continue;
     }
     a.add(x, uid);

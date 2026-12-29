@@ -19,6 +19,12 @@ The [before](examples/before.ics) and [after](examples/after.ics) exports each c
 
 Reports can still expose private information. **Hide titles and locations** removes those fields and details from notices. Dates, time zones and record numbers remain visible.
 
+### Why was a holiday excluded?
+
+[Check a leap-day closure](https://cutekillerxk.github.io/ical-drift/#all-day). The start and end both say February 29. If it lasts one day, the exclusive end should be March 1. Find the event number, see the corresponding dates in the other file, and check the intended duration before editing anything.
+
+In two [public calendar revisions](docs/holidays.md), 86 entries had this issue. Choosing 2024 narrowed the list to 28 affected starts. A different feed changed 24 IDs without changing the event details. Compare the suggested pairs with `--strict-uid` to see how a rewritten ID can look like a lost meeting.
+
 ## Command line
 
 Use the standalone `ical-drift.mjs` build with Node.js 22.18 or later. It bundles its runtime dependencies. A source checkout can produce the same file with `npm ci && npm run build`.

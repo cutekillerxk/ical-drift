@@ -1,6 +1,6 @@
 # Verification
 
-Fixtures are synthetic. No sample file was taken from an account or downloaded from an issue attachment.
+Bundled fixtures are synthetic. No sample file was taken from an account or downloaded from an issue attachment. A separate [opt-in check of public holiday feeds](holidays.md) uses nine pinned files from two open repositories.
 
 ## Automated checks
 
